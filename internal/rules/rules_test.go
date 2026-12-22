@@ -391,7 +391,7 @@ var examples = map[string]struct{ hit, miss []example }{
 				old := root.CA("Expired CA", testpki.P384, testpki.Until(now.Add(-testpki.Day), 365))
 				w.send(old.Leaf([]string{host}), old)
 			}},
-			{"another path works", low_, func(w *world) {
+			{"another path works", info_, func(w *world) {
 				w.send(inter.Leaf([]string{host}), inter, root.CA("Expired CA", testpki.P384, testpki.Until(now.Add(-testpki.Day), 365)))
 			}},
 		},

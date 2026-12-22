@@ -281,8 +281,8 @@ func (e *eval) trust(c *Chain, sub string, weakSignature bool) {
 	switch {
 	case expiredCA != nil:
 		f := e.add("trust.expired-intermediate", sub, i18n.Tf("%s expired on %s.", cn(expiredCA), day(expiredCA.NotAfter)))
-		if works {
-			f.Severity = low
+		if works { // like any other certificate that is sent for nothing
+			f.Severity = info
 			f.Evidence += " " + i18n.T("Another path works, so only old clients are affected.")
 		} else {
 			f.BreaksOn, f.Clients = expiredCA.NotAfter, everyone()
