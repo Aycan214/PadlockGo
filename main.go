@@ -74,6 +74,15 @@ func run(args []string) int {
 		}
 	}
 	if len(args) > 0 {
+		if usage, ok := usages[args[0]]; ok {
+			if slices.ContainsFunc(args[1:], func(a string) bool { return a == "-h" || a == "-help" || a == "--help" }) {
+				fmt.Println(usage)
+				return exitOK
+			}
+			if len(args) > 1 && (args[0] == "update" || args[0] == "install") {
+				return fail("%q takes no arguments; got %q", args[0], args[1])
+			}
+		}
 		switch args[0] {
 		case "check":
 			args = args[1:]
@@ -93,6 +102,14 @@ func run(args []string) int {
 		}
 	}
 	return runCheck(ctx, args)
+}
+
+// usages is the help of the commands that have no flags.
+var usages = map[string]string{
+	"rules":    "Usage: certgate rules [ID]\n\nLists the rules, or explains one: certgate rules cert.expired",
+	"discover": "Usage: certgate discover example.com > hosts.txt\n\nPrints the hosts of a domain, one per line, for --hosts-file. It asks the public\ncertificate logs and connects to none of the hosts.",
+	"update":   "Usage: certgate update\n\nDownloads today's root stores of the browsers, the CT logs and the CAA names. Every\nrelease contains them; this command is for the time in between.",
+	"install":  "Usage: certgate install\n\nCopies certgate to a folder of your user and adds that folder to your PATH.",
 }
 
 func checkForTUI(ctx context.Context, target string, progress func(analyze.Step)) (*scanner.Report, error) {

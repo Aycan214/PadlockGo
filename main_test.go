@@ -111,6 +111,11 @@ func TestExitCodes(t *testing.T) {
 		"help":                  {[]string{"-h"}, exitOK, "Usage"},
 		"rules":                 {[]string{"rules", "trust.p256-ca"}, exitOK, "P-256"},
 		"no such rule":          {[]string{"rules", "x"}, exitError, `no rule "x"`},
+		"rules help":            {[]string{"rules", "--help"}, exitOK, "Usage: certgate rules"},
+		"discover help":         {[]string{"discover", "-h"}, exitOK, "Usage: certgate discover"},
+		"update help":           {[]string{"update", "--help"}, exitOK, "Usage: certgate update"},
+		"update with argument":  {[]string{"update", "now"}, exitError, "takes no arguments"},
+		"install help":          {[]string{"install", "--help"}, exitOK, "Usage: certgate install"},
 		"discover without name": {[]string{"discover"}, exitError, "usage"},
 	} {
 		if r := certgate(t, tc.args...); r.code != tc.code || !strings.Contains(r.out+r.stderr, tc.says) {
