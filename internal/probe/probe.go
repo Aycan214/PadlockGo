@@ -507,6 +507,9 @@ func (s *session) greeted(ctx context.Context, h handshake, srv *facts.Server, w
 	if tlswire.LookupGroup(uint16(st.CurveID)).PostQuantum {
 		s.tls.PostQuantum = facts.Yes
 	}
+	if st.Version <= tlswire.TLS12 && st.CurveID != 0 {
+		s.tls.Curves12 = []uint16{uint16(st.CurveID)}
+	}
 	hello := s.hello(st.Version)
 	s.base = &hello
 	s.addChain(h.chain)
@@ -598,6 +601,9 @@ func (s *session) first(ctx context.Context) (srv facts.Server, web *facts.Web, 
 			hello.Version = r.Version
 			s.base = &hello
 			s.tls.Negotiated, s.tls.NegotiatedCS = r.Version, r.Suite
+			if r.Version <= tlswire.TLS12 && r.Group != 0 {
+				s.tls.Curves12 = []uint16{r.Group}
+			}
 			chain := h.chain
 			if len(chain.Certs) == 0 {
 				chain = facts.ParseChain(r.Certificates)

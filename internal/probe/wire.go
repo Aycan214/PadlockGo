@@ -1,7 +1,10 @@
 package probe
 
 import (
+	"cmp"
 	"context"
+	"crypto/ecdsa"
+	"crypto/elliptic"
 	"slices"
 	"strings"
 	"time"
@@ -245,13 +248,36 @@ var weakSuites, strongSuites = func() (weak, strong []uint16) {
 // first, in case the server is slow: the versions, then the weak suites, then
 // the rest of the list.
 func (s *session) legacy(ctx context.Context) {
-	var accepted []uint16
+	var accepted, asked []uint16
+	var picked uint16
 	known := map[uint16]bool{}
 	first := map[uint16]uint16{}
 	for _, v := range []uint16{tlswire.TLS12, tlswire.TLS11, tlswire.TLS10, tlswire.SSL30} {
-		r, state, reason := s.offer(ctx, s.hello(v))
+		h := s.hello(v)
+		narrow := s.narrow(v)
+		if narrow != nil {
+			// Many servers follow the order of the client, so the ciphers
+			// that need a curve come first.
+			h.Groups, h.Suites = narrow, slices.Clone(h.Suites)
+			slices.SortStableFunc(h.Suites, func(a, b uint16) int { return cmp.Compare(curveLast(a), curveLast(b)) })
+		}
+		r, state, reason := s.offer(ctx, h)
 		if state == facts.Yes && r.Version != v {
 			state = facts.No // it answered with an older version
+		}
+		if narrow != nil && state != facts.Unknown {
+			if state == facts.No || tlswire.Lookup(r.Suite).Kx != "ECDHE" {
+				s.mu.Lock()
+				s.tls.Refused12 = narrow
+				s.mu.Unlock()
+			}
+			if state == facts.No {
+				// No P-256, and nothing without a curve either. That the
+				// server speaks this version is known from the start.
+				s.setVersion(v, facts.Yes)
+				accepted, first[v] = append(accepted, v), s.tls.NegotiatedCS
+				continue
+			}
 		}
 		s.setVersion(v, state)
 		switch state {
@@ -260,20 +286,28 @@ func (s *session) legacy(ctx context.Context) {
 		case facts.Yes:
 			s.note(r)
 			accepted, first[v] = append(accepted, v), r.Suite
+			if len(accepted) == 1 {
+				asked, picked = h.Suites, r.Suite
+			}
 		}
 	}
 	add := func(v uint16, rest []uint16) {
 		s.mu.Lock()
 		found := s.tls.Suites[v]
-		s.mu.Unlock()
 		if len(found) == 0 {
 			found = []uint16{first[v]}
+			if len(s.tls.Refused12) > 0 && v == s.tls.Negotiated && first[v] != s.tls.NegotiatedCS {
+				// This answer was only its choice without the curve it knows.
+				found = []uint16{s.tls.NegotiatedCS, first[v]}
+			}
 		}
+		s.mu.Unlock()
 		// What a newer version accepted already says nothing new.
 		rest = slices.DeleteFunc(slices.Clone(rest), func(id uint16) bool { return known[id] || slices.Contains(found, id) })
 		found = s.enumerate(ctx, v, found, rest)
+		// SSL 3.0 can't name the site, so its answer may be about another one.
 		for _, id := range found {
-			known[id] = true
+			known[id] = known[id] || v != tlswire.SSL30
 		}
 		s.mu.Lock()
 		s.tls.Suites[v] = found
@@ -290,7 +324,65 @@ func (s *session) legacy(ctx context.Context) {
 	if len(accepted) > 0 {
 		// The complete list, once: the versions of a server share it.
 		add(accepted[0], strongSuites)
+		s.order(accepted[0], asked, picked)
 	}
+}
+
+// order finds out who chooses the cipher, from what was picked when they were
+// offered in the order asked.
+func (s *session) order(v uint16, asked []uint16, picked uint16) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	t := s.tls
+	refused := len(t.Refused12) > 0
+	at := slices.Index(asked, picked)
+	passed := func(id uint16) bool {
+		i := slices.Index(asked, id)
+		return i >= 0 && i < at && !(refused && tlswire.Lookup(id).Kx == "ECDHE")
+	}
+	switch {
+	case at < 0:
+	case slices.ContainsFunc(t.Suites[v], passed):
+		t.OwnOrder = facts.Yes // it passed over one that came earlier
+	case t.Negotiated == v && t.NegotiatedCS != picked && slices.Contains(allSuites, picked) && !refused:
+		t.OwnOrder = facts.No // for crypto/tls, with another order, it picked another
+	}
+}
+
+// narrow is what to offer in place of all curves when the server is known to
+// speak this version and named another curve than P-256 so far: the ones it
+// did not name. Every program knows P-256, so whether the server takes it
+// decides who can connect. In TLS 1.3 servers show their whole list anyway.
+func (s *session) narrow(v uint16) []uint16 {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	t := s.tls
+	if t.Negotiated != v || len(t.Curves12) == 0 || slices.Contains(t.Curves12, p256) || !slices.Contains(commonSuites, t.NegotiatedCS) {
+		return nil
+	}
+	for _, c := range t.Chains {
+		// A server only shows an ECDSA certificate if its curve is offered.
+		if leaf := c.Leaf(); leaf == nil {
+			return nil
+		} else if key, ok := leaf.PublicKey.(*ecdsa.PublicKey); ok && slices.Contains(t.Curves12, curveID(key.Curve)) {
+			return nil
+		}
+	}
+	rest := slices.DeleteFunc(tlswire.Groups12(), func(id uint16) bool { return id == p256 || slices.Contains(t.Curves12, id) })
+	return append([]uint16{p256}, rest...)
+}
+
+const p256 = 0x0017
+
+func curveID(c elliptic.Curve) uint16 {
+	return map[elliptic.Curve]uint16{elliptic.P256(): p256, elliptic.P384(): 0x0018, elliptic.P521(): 0x0019}[c]
+}
+
+func curveLast(id uint16) int {
+	if tlswire.Lookup(id).Kx == "ECDHE" {
+		return 0
+	}
+	return 1
 }
 
 // learn draws the conclusions from one answer to a hello that offered every

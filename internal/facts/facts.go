@@ -124,7 +124,13 @@ type TLS struct {
 	// every weak kind and what a current client gets, Groups only the latter.
 	Partial bool
 	// Curves12 are the groups seen in TLS 1.2 and older.
-	Curves12     []uint16
+	Curves12 []uint16
+	// Refused12 are the groups it did not take there when only they were
+	// offered.
+	Refused12 []uint16
+	// OwnOrder says whether the server picks the cipher it likes best (Yes)
+	// or the first one on the client's list (No).
+	OwnOrder     State
 	PostQuantum  State
 	Compression  State
 	SecureReneg  State
