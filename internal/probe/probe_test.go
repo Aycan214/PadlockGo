@@ -92,7 +92,6 @@ func target(port int) facts.Target {
 // A server with the usual settings needs few connections, never more than two
 // at a time, and shows everything.
 func TestHealthyServer(t *testing.T) {
-	var open, most atomic.Int32
 	cfg := config(host)
 	hsts := func(w http.ResponseWriter, r *http.Request) {
 		if r.UserAgent() != "certgate-test" || r.Method != "GET" {
@@ -101,17 +100,8 @@ func TestHealthyServer(t *testing.T) {
 		w.Header().Set("Strict-Transport-Security", "max-age=1")
 	}
 	g, port := website(t, cfg, hsts, nil)
-	g.do = func(_ int, c net.Conn) bool {
-		n := open.Add(1)
-		for m := most.Load(); n > m && !most.CompareAndSwap(m, n); m = most.Load() {
-		}
-		return false
-	}
-	// Count a connection as closed when the server is done with it.
-	inner := g.Listener
-	g.Listener = closing{inner, func() { open.Add(-1) }}
-
-	e := prober().Endpoint(context.Background(), target(port))
+	p, most := counting()
+	e := p.Endpoint(context.Background(), target(port))
 	if e.Status != facts.StatusOK || len(e.Gaps) > 0 {
 		t.Fatalf("%s %s %v", e.Status, e.Reason, e.Gaps)
 	}
@@ -134,16 +124,8 @@ func TestHealthyServer(t *testing.T) {
 // Thirty names on one server are the rule for small companies. The server must
 // not get the connections of all of them at once.
 func TestManyNamesOnOneServer(t *testing.T) {
-	var open, most atomic.Int32
-	g, port := website(t, config(host), func(http.ResponseWriter, *http.Request) {}, nil)
-	g.do = func(int, net.Conn) bool {
-		n := open.Add(1)
-		for m := most.Load(); n > m && !most.CompareAndSwap(m, n); m = most.Load() {
-		}
-		return false
-	}
-	g.Listener = closing{g.Listener, func() { open.Add(-1) }}
-	p := prober()
+	_, port := website(t, config(host), func(http.ResponseWriter, *http.Request) {}, nil)
+	p, most := counting()
 	var wg sync.WaitGroup
 	for range 8 {
 		wg.Go(func() {
@@ -158,29 +140,32 @@ func TestManyNamesOnOneServer(t *testing.T) {
 	}
 }
 
-type closing struct {
-	net.Listener
-	done func()
+// counting returns a Prober and the most connections it had open at a time. It
+// counts on this side: a server notices the end of a connection a little later.
+func counting() (*Prober, *atomic.Int32) {
+	var open, most atomic.Int32
+	p := prober()
+	p.Dial = func(ctx context.Context, network, addr string) (net.Conn, error) {
+		c, err := (&net.Dialer{}).DialContext(ctx, network, addr)
+		if err != nil {
+			return nil, err
+		}
+		n := open.Add(1)
+		for m := most.Load(); n > m && !most.CompareAndSwap(m, n); m = most.Load() {
+		}
+		return &counted{Conn: c, open: &open}, nil
+	}
+	return p, &most
 }
 
-type closingConn struct {
+type counted struct {
 	net.Conn
-	done func()
-	once atomic.Bool
+	open *atomic.Int32
+	once sync.Once
 }
 
-func (l closing) Accept() (net.Conn, error) {
-	c, err := l.Listener.Accept()
-	if err != nil {
-		return nil, err
-	}
-	return &closingConn{Conn: c, done: l.done}, nil
-}
-
-func (c *closingConn) Close() error {
-	if !c.once.Swap(true) {
-		c.done()
-	}
+func (c *counted) Close() error {
+	c.once.Do(func() { c.open.Add(-1) })
 	return c.Conn.Close()
 }
 

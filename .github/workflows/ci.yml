@@ -1,0 +1,123 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  # Network errors differ between systems, so every system is tested, not just
+  # compiled for.
+  systems:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version: stable
+          check-latest: true
+
+      - name: Test
+        run: go test -count=1 ./...
+
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-go@v7
+        with:
+          # The newest Go release, so binaries and govulncheck get every
+          # standard-library security fix (go.mod only sets the minimum).
+          go-version: stable
+          check-latest: true
+
+      - name: Check formatting
+        run: |
+          unformatted=$(gofmt -l .)
+          if [ -n "$unformatted" ]; then
+            echo "Run gofmt -w on:"; echo "$unformatted"; exit 1
+          fi
+
+      - name: Check go.mod is tidy
+        run: |
+          go mod tidy
+          git diff --exit-code go.mod go.sum
+
+      - name: Vet
+        run: go vet ./...
+
+      - name: Start OpenSSL 1.0.2 and 3.5 servers
+        run: sh test/servers/servers.sh up
+
+      - name: Test
+        env:
+          CERTGATE_DOCKER: "1"
+        run: go test -race -count=1 ./...
+
+      - name: govulncheck
+        run: go run golang.org/x/vuln/cmd/govulncheck@latest ./...
+
+      - name: Build
+        run: go build -o certgate .
+
+      # End-to-end against the servers from above: an old one fails the gate,
+      # and a port where nothing answers is an error instead of a pass.
+      - name: Smoke test
+        run: |
+          set +e
+          ./certgate tls://localhost:4001 --offline --fail-on high --output-format json,sarif --output-dir smoke
+          test $? -eq 1 || exit 1
+          jq -e '[.findings[].rule_id] | index("protocol.sslv3") and index("cipher.broken") and index("cipher.weak-dh")' smoke/certgate-report.json || exit 1
+          jq -e '.runs[0].results | length > 0' smoke/certgate-report.sarif || exit 1
+          ./certgate localhost:1 --offline
+          test $? -eq 2 || exit 1
+
+      - name: Fuzz the parsers
+        run: |
+          go test -run '^$' -fuzz FuzzParseList -fuzztime 20s ./internal/ct
+          go test -run '^$' -fuzz FuzzParse -fuzztime 10s ./internal/dnsq
+          go test -run '^$' -fuzz FuzzParseConfig -fuzztime 10s .
+
+  action:
+    # The GitHub Action (action.yml) itself, with a binary built here.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version: stable
+          check-latest: true
+
+      - run: go build -o "$RUNNER_TEMP/certgate-test" .
+
+      - run: sh test/servers/servers.sh up
+
+      - id: tls
+        uses: ./
+        with:
+          target: tls://localhost:4001 tls://localhost:5001
+          args: --offline
+          fail-on: none
+          binary: ${{ runner.temp }}/certgate-test
+          comment: "false"
+          upload-sarif: "false"
+
+      - name: Check the action's outputs
+        env:
+          VERDICT: ${{ steps.tls.outputs.verdict }}
+          CODE: ${{ steps.tls.outputs.exit-code }}
+          DIR: ${{ steps.tls.outputs.report-dir }}
+        run: |
+          test "$CODE" = 0
+          test "$VERDICT" = needs-work
+          test -s "$DIR/certgate-report.md"

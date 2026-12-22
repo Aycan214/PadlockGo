@@ -1,0 +1,81 @@
+version: 2
+
+project_name: certgate
+
+# No `go mod tidy` here: a release must build exactly what was committed.
+before:
+  hooks:
+    - go test ./...
+
+builds:
+  - id: certgate
+    main: .
+    binary: certgate
+    env:
+      - CGO_ENABLED=0
+    goos:
+      - linux
+      - darwin
+      - windows
+    goarch:
+      - amd64
+      - arm64
+    flags:
+      - -trimpath
+    ldflags:
+      - -s -w -X github.com/Aycan214/certgate/internal/version.Version={{.Tag}}
+
+archives:
+  - id: certgate-archive
+    formats:
+      - tar.gz
+    format_overrides:
+      - goos: windows
+        formats:
+          - zip
+    name_template: "{{ .ProjectName }}_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
+    files:
+      - LICENSE
+      - README.md
+      - CHANGELOG.md
+      - THIRD_PARTY_NOTICES.md
+  # The bare executables as well, under names without the version, so
+  # https://github.com/Aycan214/certgate/releases/latest/download/certgate_windows_amd64.exe
+  # always fetches the newest one: download, double-click, done.
+  - id: certgate-binary
+    formats:
+      - binary
+    name_template: "{{ .ProjectName }}_{{ .Os }}_{{ .Arch }}"
+
+checksum:
+  name_template: checksums.txt
+
+# Release notes come from the tag's section of CHANGELOG.md: release.yml
+# passes it with --release-notes, which replaces the generated changelog.
+# (changelog.disable would skip that file too and leave the notes empty.)
+
+homebrew_casks:
+  - name: certgate
+    ids:
+      - certgate-archive
+    binaries:
+      - certgate
+    skip_upload: "{{ if not .Env.HOMEBREW_TAP_GITHUB_TOKEN }}true{{ end }}"
+    repository:
+      owner: Aycan214
+      name: homebrew-tap
+      token: "{{ .Env.HOMEBREW_TAP_GITHUB_TOKEN }}"
+    homepage: https://github.com/Aycan214/certgate
+    description: "Checks the certificates, TLS settings and HTTPS of your domains and tells what will break, and when, before visitors notice"
+
+scoops:
+  - name: certgate
+    ids:
+      - certgate-archive
+    skip_upload: "{{ if not .Env.HOMEBREW_TAP_GITHUB_TOKEN }}true{{ end }}"
+    repository:
+      owner: Aycan214
+      name: scoop-bucket
+      token: "{{ .Env.HOMEBREW_TAP_GITHUB_TOKEN }}"
+    homepage: https://github.com/Aycan214/certgate
+    description: "Checks the certificates, TLS settings and HTTPS of your domains and tells what will break, and when, before visitors notice"

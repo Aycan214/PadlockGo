@@ -49,6 +49,8 @@ type Prober struct {
 	PlainPort int
 	// Lookup resolves a name, for tests.
 	Lookup func(ctx context.Context, host string) ([]netip.Addr, error)
+	// Dial opens a connection, for tests.
+	Dial func(ctx context.Context, network, addr string) (net.Conn, error)
 	// HaveIPv6 says whether this machine can reach IPv6 addresses.
 	HaveIPv6 bool
 
@@ -300,8 +302,11 @@ func (s *session) dial(ctx context.Context, addr netip.Addr, port int, plain boo
 		return nil, ctx.Err()
 	}
 	s.conns.Add(1)
-	d := net.Dialer{Timeout: s.Timeout}
-	raw, err := d.DialContext(ctx, "tcp", net.JoinHostPort(addr.String(), strconv.Itoa(port)))
+	open := s.Dial
+	if open == nil {
+		open = (&net.Dialer{Timeout: s.Timeout}).DialContext
+	}
+	raw, err := open(ctx, "tcp", net.JoinHostPort(addr.String(), strconv.Itoa(port)))
 	if err != nil {
 		<-s.slots
 		return nil, err

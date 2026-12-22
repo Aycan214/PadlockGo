@@ -226,7 +226,13 @@ func runCheck(ctx context.Context, args []string) int {
 	case *noDiscover && *forceDiscover:
 		return fail("--discover and --no-discover contradict each other")
 	}
-	for _, p := range slices.Concat(opts.Only, opts.Skip) {
+	ignored := []string{}
+	if cfg != nil {
+		for _, s := range cfg.ignore {
+			ignored = append(ignored, s.Rule)
+		}
+	}
+	for _, p := range slices.Concat(opts.Only, opts.Skip, ignored) {
 		if !slices.ContainsFunc(analyze.Rules(), func(r scanner.Rule) bool { return analyze.Matches(p, r.ID) }) {
 			return fail("no rule or check is called %q (see certgate rules)", p)
 		}
@@ -300,7 +306,11 @@ func runCheck(ctx context.Context, args []string) int {
 	}
 	reporter.Localize(rep)
 	if cfg != nil {
-		for _, s := range rep.ApplySuppressions(cfg.ignore, time.Now()) {
+		expired, unused := rep.ApplySuppressions(cfg.ignore, time.Now())
+		for _, s := range unused {
+			fmt.Fprintf(os.Stderr, "Note: the ignore entry for %s in %s matched nothing; if the problem is fixed, remove it\n", strings.TrimSpace(s.Rule+" "+s.URL), cfg.path)
+		}
+		for _, s := range expired {
 			fmt.Fprintf(os.Stderr, "Warning: the ignore entry for %s in %s expired on %s, so its findings are reported again\n", s.Rule, cfg.path, s.Until.Format("2006-01-02"))
 		}
 	}

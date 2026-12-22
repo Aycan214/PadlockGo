@@ -414,7 +414,20 @@ func (s Suppression) matches(f Finding) bool {
 	} else if f.RuleID != s.Rule {
 		return false
 	}
-	return s.URL == "" || globMatch(s.URL, f.URL) || globMatch(s.URL, f.Host)
+	if s.URL == "" {
+		return true
+	}
+	// People write a host the way they know it: with or without https://, the
+	// usual port or a slash at the end.
+	pattern := strings.TrimSuffix(strings.ToLower(s.URL), "/")
+	usual := strings.TrimSuffix(f.URL, ":443")
+	_, bare, _ := strings.Cut(f.URL, "://")
+	for _, name := range []string{f.URL, f.Host, usual, bare} {
+		if globMatch(pattern, strings.ToLower(name)) {
+			return true
+		}
+	}
+	return false
 }
 
 // globMatch matches s against a pattern in which "*" stands for any text.
@@ -438,8 +451,9 @@ func globMatch(pattern, s string) bool {
 }
 
 // ApplySuppressions removes accepted findings. Suppressions past their Until
-// date are not applied and are returned, so the caller can warn about them.
-func (r *Report) ApplySuppressions(list []Suppression, now time.Time) (expired []Suppression) {
+// date are not applied; those and the ones that matched nothing are returned,
+// so the caller can warn about them.
+func (r *Report) ApplySuppressions(list []Suppression, now time.Time) (expired, unused []Suppression) {
 	var active []Suppression
 	for _, s := range list {
 		if !s.Until.IsZero() && now.After(s.Until) {
@@ -448,18 +462,24 @@ func (r *Report) ApplySuppressions(list []Suppression, now time.Time) (expired [
 		}
 		active = append(active, s)
 	}
-	removed := map[string]int{}
+	removed, used := map[string]int{}, map[int]bool{}
 	r.Findings = slices.DeleteFunc(r.Findings, func(f Finding) bool {
 		i := slices.IndexFunc(active, func(s Suppression) bool { return s.matches(f) })
 		if i < 0 {
 			return false
 		}
 		removed[f.Check]++
+		used[i] = true
 		r.Accept(f, active[i].Reason, "config")
 		return true
 	})
 	for i := range r.Checks {
 		r.Checks[i].Findings -= removed[r.Checks[i].ID]
 	}
-	return expired
+	for i, s := range active {
+		if !used[i] {
+			unused = append(unused, s)
+		}
+	}
+	return expired, unused
 }

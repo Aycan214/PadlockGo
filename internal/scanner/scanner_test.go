@@ -1,6 +1,7 @@
 package scanner
 
 import (
+	"strings"
 	"testing"
 	"time"
 )
@@ -148,12 +149,36 @@ func TestSuppressions(t *testing.T) {
 	now := time.Date(2027, 1, 1, 0, 0, 0, 0, time.UTC)
 	r := report(finding(SeverityHigh, CategoryCert, "", "old.example.com"), finding(SeverityHigh, CategoryCert, "", "www.example.com"), finding(SeverityHigh, CategoryDNS, "", "a"))
 	r.Finish()
-	expired := r.ApplySuppressions([]Suppression{
+	expired, unused := r.ApplySuppressions([]Suppression{
 		{Rule: "cert.*", URL: "old.*"},
+		{Rule: "cert.*", URL: "typo.example.com"},
 		{Rule: "dns.x", Until: now.Add(-time.Hour)},
 	}, now)
+	if len(unused) != 1 || unused[0].URL != "typo.example.com" {
+		t.Errorf("unused=%v", unused)
+	}
 	if len(expired) != 1 || len(r.Findings) != 2 || len(r.Accepted) != 1 || r.Checks[0].Findings != 1 {
 		t.Errorf("expired=%v findings=%v accepted=%v", expired, r.Findings, r.Accepted)
+	}
+}
+
+func TestIgnoredHost(t *testing.T) {
+	for url, patterns := range map[string][]string{
+		"https://www.example.com:443":  {"https://www.example.com", "https://www.example.com/", "https://www.example.com:443", "www.example.com", "WWW.example.com", "www.example.com:443", "*.example.com", "https://*.example.com"},
+		"https://www.example.com:8443": {"https://www.example.com:8443", "www.example.com:8443", "www.example.com"},
+		"smtp://mail.example.com:25":   {"smtp://mail.example.com:25", "mail.example.com", "smtp://*"},
+	} {
+		f := NewFinding(Rule{ID: "cert.expired"}, url, strings.Split(strings.Split(url, "://")[1], ":")[0], "", "")
+		for _, p := range patterns {
+			if !(Suppression{Rule: "cert.expired", URL: p}).matches(f) {
+				t.Errorf("%s does not cover %s", p, url)
+			}
+		}
+		for _, p := range []string{"example.com", "https://www.example.com:444", "https://ww.example.com"} {
+			if (Suppression{Rule: "cert.expired", URL: p}).matches(f) {
+				t.Errorf("%s covers %s", p, url)
+			}
+		}
 	}
 }
 

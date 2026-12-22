@@ -249,7 +249,7 @@ var Catalog = []scanner.Rule{
 	{ID: "dns.dangling-cname", Category: scanner.CategoryDNS, Severity: high, Title: "A DNS alias points to a name that no longer exists",
 		Description: "Whoever registers the missing name, for example an abandoned cloud resource, controls what appears under your domain and can get certificates for it.",
 		Remediation: "Delete the CNAME record, or create the resource it points to again.",
-		References:  []string{"https://developer.mozilla.org/en-US/docs/Web/Security/Defenses/Subdomain_takeover"}},
+		References:  []string{"https://developer.mozilla.org/en-US/docs/Web/Security/Attacks/Subdomain_takeover"}},
 
 	// Consistency across servers
 	{ID: "fleet.inconsistent", Category: scanner.CategoryFleet, Severity: medium, Title: "The addresses of this name use different certificates",

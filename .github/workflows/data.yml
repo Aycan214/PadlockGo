@@ -1,0 +1,40 @@
+name: Data
+
+# Root stores and CT logs change every few weeks. This rebuilds the bundle that
+# is compiled into certgate and opens a pull request when it differs.
+on:
+  schedule:
+    - cron: "17 5 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version: stable
+          check-latest: true
+
+      # The generator refuses an incomplete bundle, and the tests check the
+      # new one before anybody sees it.
+      - run: go generate ./internal/data && go test ./...
+
+      - name: Open a pull request
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git diff --quiet internal/data/bundle.json.gz && exit 0
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch -C data-update
+          git commit -am "Update the root stores and CT logs"
+          git push --force origin data-update
+          gh pr view data-update --json state --jq .state 2>/dev/null | grep -q OPEN ||
+            gh pr create --base main --head data-update --title "Update the root stores and CT logs" --body "Built by the weekly data workflow from the sources in internal/data/build.go."
