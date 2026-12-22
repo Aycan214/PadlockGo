@@ -6,6 +6,8 @@ First version. The tool was called certgate while it was being written.
 
 - 61 rules for certificates, browser trust, renewal, protocols, ciphers, HTTPS and
   HSTS, DNS and the consistency of several servers.
+- An intermediate certificate that has expired is reported next to an expired server
+  certificate too: renewing only the latter would leave the chain broken.
 - A cipher that is broken and has no forward secrecy either is reported for both, the
   second as a remark: one change to the cipher list fixes them.
 - One server gets 60 seconds in all, or what `--host-timeout` says. Whatever is open

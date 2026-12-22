@@ -270,14 +270,17 @@ var faults = map[trust.Fault]string{
 // trust judges the path to the roots.
 func (e *eval) trust(c *Chain, sub string, weakSignature bool) {
 	leaf := c.Leaf()
+	// This counts next to an expired certificate as well: renewing only that
+	// one leaves the chain broken.
+	over := func(ca *x509.Certificate) bool { return e.Now.After(ca.NotAfter) }
 	var expiredCA *x509.Certificate
-	for _, cert := range c.Certs[1:] {
-		if e.Now.After(cert.NotAfter) && !e.Now.After(leaf.NotAfter) {
-			expiredCA = cert
-			break
-		}
+	if i := slices.IndexFunc(c.Certs[1:], over); i >= 0 {
+		expiredCA = c.Certs[1+i]
 	}
 	works := c.Sent.Known() || c.Sent.Private
+	if path := c.Sent.Best(); works && e.Now.After(leaf.NotAfter) && len(path) > 2 && slices.ContainsFunc(path[1:len(path)-1], over) {
+		works = false // the path was judged for the last day of the certificate
+	}
 	switch {
 	case expiredCA != nil:
 		f := e.add("trust.expired-intermediate", sub, i18n.Tf("%s expired on %s.", cn(expiredCA), day(expiredCA.NotAfter)))

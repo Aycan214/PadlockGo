@@ -397,8 +397,16 @@ var examples = map[string]struct{ hit, miss []example }{
 				old := root.CA("Expired CA", testpki.P384, testpki.Until(now.Add(-testpki.Day), 365))
 				w.send(old.Leaf([]string{host}), old)
 			}},
+			// Whoever renews only the certificate still has a broken chain.
+			{"the certificate as well", high_, func(w *world) {
+				old := root.CA("Expired CA", testpki.P384, testpki.Until(now.Add(-testpki.Day), 365))
+				w.send(old.Leaf([]string{host}, testpki.Until(now.Add(-2*testpki.Day), 90)), old)
+			}},
 			{"another path works", info_, func(w *world) {
 				w.send(inter.Leaf([]string{host}), inter, root.CA("Expired CA", testpki.P384, testpki.Until(now.Add(-testpki.Day), 365)))
+			}},
+			{"another path works, the certificate is over", info_, func(w *world) {
+				w.send(inter.Leaf([]string{host}, testpki.Until(now.Add(-2*testpki.Day), 90)), inter, root.CA("Expired CA", testpki.P384, testpki.Until(now.Add(-testpki.Day), 365)))
 			}},
 		},
 		miss: []example{{"expires tomorrow", 0, func(w *world) {
