@@ -1,0 +1,5 @@
+# The parser and test inputs must reach every system byte for byte.
+*.wasm binary
+testdata/** -text
+*.sh text eol=lf
+*.go text eol=lf

@@ -1,0 +1,19 @@
+# Internal planning notes (not published): plan, competitor analysis, benchmarks
+docs/
+
+# Compiled binaries and reports
+/certgate
+*.exe
+certgate-report*.html
+certgate-report*.json
+certgate-report*.sarif
+certgate-reports/
+dist/
+coverage.out
+
+# Local settings
+.claude/
+.env
+.env.*
+.vscode/
+.idea/
