@@ -323,7 +323,7 @@ func (s *session) dial(ctx context.Context, addr netip.Addr, port int, plain boo
 	c := &conn{Conn: raw, free: func() { <-s.slots }}
 	c.SetDeadline(s.until(ctx))
 	if !plain && starttls.Needed(s.target.Scheme) {
-		if err := starttls.Start(c, s.target.Scheme); err != nil {
+		if err := starttls.Start(c, s.target.Scheme, s.target.Host); err != nil {
 			c.Close()
 			return nil, plainTextError{err}
 		}
@@ -415,7 +415,7 @@ func (s *session) first(ctx context.Context) (srv facts.Server, web *facts.Web, 
 	}
 	var pt plainTextError
 	if errors.As(h.err, &pt) {
-		srv.Err = pt.Error()
+		srv.Err, srv.PlainOnly = pt.Error(), errors.Is(pt, starttls.ErrNotOffered)
 		return srv, web, false
 	}
 	s.tls.ClientCertRequired = h.clientCert && h.err != nil

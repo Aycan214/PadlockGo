@@ -38,7 +38,7 @@ func (r *run) coverage() {
 		r.rep.Endpoints = append(r.rep.Endpoints, r.endpoint(h))
 		counts := t.Origin == facts.Given || r.StrictHosts
 		if h.Status != facts.StatusOK {
-			if h.DNS != nil && h.DNS.DanglingCNAME != "" || r.plainOnly(h) {
+			if h.DNS != nil && h.DNS.DanglingCNAME != "" || r.plainOnly(h) || h.PlainOnly() && r.selected("protocol.no-starttls") {
 				c.Checked++ // the answer is a finding
 				continue
 			}

@@ -18,7 +18,11 @@ import (
 )
 
 // Schemes are the protocols a target may name.
-var Schemes = []string{"https", "tls", "smtp", "submission", "imap", "pop3", "ftp", "postgres"}
+var Schemes = []string{"https", "tls", "smtp", "submission", "lmtp", "imap", "pop3", "sieve", "nntp", "ftp", "ldap", "xmpp", "xmpp-server", "rdp", "postgres"}
+
+// noMySQL: a check would lock its own address out, together with every
+// application behind the same address.
+const noMySQL = "MySQL and MariaDB block an address after 100 connections without a login (max_connect_errors), so certgate does not connect to them; check the certificate file of the server instead: certgate server-cert.pem"
 
 // ParseTarget reads what the user typed: example.com, a URL, host:port or
 // smtp://mail.example.com. domain is set when it is a registered domain
@@ -44,8 +48,14 @@ func ParseTarget(raw string) (t facts.Target, domain bool, err error) {
 		if t.Scheme == "http" {
 			t.Scheme = "https" // HTTP is always checked along with it
 		}
-		if t.Scheme == "postgresql" {
+		switch t.Scheme {
+		case "postgresql":
 			t.Scheme = "postgres"
+		case "mysql", "mariadb":
+			return facts.Target{}, false, fmt.Errorf("%q: %s", raw, noMySQL)
+		}
+		if n := starttls.Direct[t.Scheme]; n != 0 {
+			t.Scheme, t.Port = "tls", n
 		}
 		if !slices.Contains(Schemes, t.Scheme) {
 			return bad(fmt.Sprintf("the protocol %s is not supported (use %s)", t.Scheme, strings.Join(Schemes, ", ")))
@@ -60,11 +70,16 @@ func ParseTarget(raw string) (t facts.Target, domain bool, err error) {
 	} else if h, p, err := net.SplitHostPort(hostport); err == nil {
 		host, port, bare = h, p, false
 	}
-	t.Port = starttls.Ports[t.Scheme]
+	if t.Port == 0 {
+		t.Port = starttls.Ports[t.Scheme]
+	}
 	if port != "" {
 		n, err := strconv.Atoi(port)
 		if err != nil || n < 1 || n > 65535 {
 			return bad("the port is not a number between 1 and 65535")
+		}
+		if n == 3306 {
+			return facts.Target{}, false, fmt.Errorf("%q: %s", raw, noMySQL)
 		}
 		if t.Port = n; n == 80 && t.Scheme == "https" {
 			t.Port = 443 // port 80 is always checked along with it

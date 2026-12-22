@@ -38,6 +38,15 @@ func dialogue(t *testing.T, steps [][2]string) net.Conn {
 
 func TestStart(t *testing.T) {
 	const ehlo = "EHLO certgate.invalid\r\n"
+	const (
+		features = "<?xml version='1.0'?><stream:stream id='1'><stream:features><starttls xmlns='urn:ietf:params:xml:ns:xmpp-tls'><required/></starttls></stream:features>"
+		starttls = "<starttls xmlns='urn:ietf:params:xml:ns:xmpp-tls'/>"
+		ldap     = "\x30\x1d\x02\x01\x01\x77\x18\x80\x161.3.6.1.4.1.1466.20037"
+		rdp      = "\x03\x00\x00\x13\x0e\xe0\x00\x00\x00\x00\x00\x01\x00\x08\x00\x03\x00\x00\x00"
+	)
+	stream := func(kind string) string {
+		return "<?xml version='1.0'?><stream:stream to='example.com' xmlns='jabber:" + kind + "' xmlns:stream='http://etherx.jabber.org/streams' version='1.0'>"
+	}
 	long := strings.Repeat("x", 5000) + "\r\n"
 	for name, tc := range map[string]struct {
 		scheme string
@@ -58,6 +67,29 @@ func TestStart(t *testing.T) {
 		"postgres":               {"postgres", [][2]string{{"\x00\x00\x00\x08\x04\xd2\x16\x2f", "S"}}, ""},
 		"postgres without":       {"postgres", [][2]string{{"\x00\x00\x00\x08\x04\xd2\x16\x2f", "N"}}, ErrNotOffered.Error()},
 		"not postgres":           {"postgres", [][2]string{{"\x00\x00\x00\x08\x04\xd2\x16\x2f", "H"}}, "not a PostgreSQL server (it answered 'H')"},
+		"lmtp":                   {"lmtp", [][2]string{{"", "220 ready\r\n"}, {"LHLO certgate.invalid\r\n", "250-mx\r\n250 STARTTLS\r\n"}, {"STARTTLS\r\n", "220 go\r\n"}}, ""},
+		"nntp":                   {"nntp", [][2]string{{"", "201 ready\r\n"}, {"STARTTLS\r\n", "382 go\r\n"}}, ""},
+		"nntp without":           {"nntp", [][2]string{{"", "200 ready\r\n"}, {"STARTTLS\r\n", "502 no\r\n"}}, ErrNotOffered.Error()},
+		"sieve":                  {"sieve", [][2]string{{"", "\"IMPLEMENTATION\" \"x\"\r\n\"STARTTLS\"\r\nOK \"ready\"\r\n"}, {"STARTTLS\r\n", "OK \"go\"\r\n"}}, ""},
+		"sieve without":          {"sieve", [][2]string{{"", "\"SASL\" \"PLAIN\"\r\nOK\r\n"}}, ErrNotOffered.Error()},
+		"not sieve":              {"sieve", [][2]string{{"", "220 ready\r\n"}}, `the server answered "220 ready"`},
+		"xmpp":                   {"xmpp", [][2]string{{stream("client"), features}, {starttls, "<proceed xmlns='urn:ietf:params:xml:ns:xmpp-tls'/>"}}, ""},
+		"xmpp, long form":        {"xmpp-server", [][2]string{{stream("server"), features}, {starttls, "<proceed xmlns='urn:ietf:params:xml:ns:xmpp-tls'></proceed>"}}, ""},
+		"xmpp without":           {"xmpp", [][2]string{{stream("client"), "<stream:stream><stream:features></stream:features>"}}, ErrNotOffered.Error()},
+		"xmpp refuses":           {"xmpp", [][2]string{{stream("client"), features}, {starttls, "<failure xmlns='urn:ietf:params:xml:ns:xmpp-tls'/>"}}, ErrNotOffered.Error()},
+		"xmpp, unknown host":     {"xmpp", [][2]string{{stream("client"), "<stream:stream><stream:error><host-unknown/></stream:error>"}}, `the server answered "<stream:error><host-unknown/></stream:error>"`},
+		"not xmpp":               {"xmpp", [][2]string{{stream("client"), "HTTP/1.1 400"}}, "this does not look like a server for XMPP"},
+		"ldap":                   {"ldap", [][2]string{{ldap, "\x30\x0c\x02\x01\x01\x78\x07\x0a\x01\x00\x04\x00\x04\x00"}}, ""},
+		"ldap, Active Directory": {"ldap", [][2]string{{ldap, "\x30\x84\x00\x00\x00\x10\x02\x01\x01\x78\x84\x00\x00\x00\x07\x0a\x01\x00\x04\x00\x04\x00"}}, ""},
+		"ldap without":           {"ldap", [][2]string{{ldap, "\x30\x0c\x02\x01\x01\x78\x07\x0a\x01\x02\x04\x00\x04\x00"}}, ErrNotOffered.Error()},
+		"not ldap":               {"ldap", [][2]string{{ldap, "HTTP"}}, "this does not look like a server for LDAP"},
+		"ldap, absurd length":    {"ldap", [][2]string{{ldap, "\x30\x84\x7f\xff\xff\xff"}}, "the server announced an answer that is too long"},
+		"rdp":                    {"rdp", [][2]string{{rdp, "\x03\x00\x00\x13\x0e\xd0\x00\x00\x12\x34\x00\x02\x1f\x08\x00\x02\x00\x00\x00"}}, ""},
+		"rdp refuses":            {"rdp", [][2]string{{rdp, "\x03\x00\x00\x13\x0e\xd0\x00\x00\x12\x34\x00\x03\x00\x08\x00\x02\x00\x00\x00"}}, ErrNotOffered.Error()},
+		"rdp, old encryption":    {"rdp", [][2]string{{rdp, "\x03\x00\x00\x13\x0e\xd0\x00\x00\x12\x34\x00\x02\x00\x08\x00\x00\x00\x00\x00"}}, ErrNotOffered.Error()},
+		"rdp, very old":          {"rdp", [][2]string{{rdp, "\x03\x00\x00\x0b\x06\xd0\x00\x00\x12\x34\x00"}}, ErrNotOffered.Error()},
+		"not rdp":                {"rdp", [][2]string{{rdp, "SSH-2.0"}}, "this does not look like a server for RDP"},
+		"rdp, nonsense length":   {"rdp", [][2]string{{rdp, "\x03\x00\x00\x01"}}, "the server announced an answer that is too long"},
 		"a line without an end":  {"smtp", [][2]string{{"", long}}, "the server sent a line that is too long"},
 		"an answer without end":  {"smtp", [][2]string{{"", strings.Repeat("220-x\r\n", 200)}}, "the server's answer never ends"},
 		"closes the connection":  {"pop3", [][2]string{{"", ""}}, "EOF"},
@@ -71,7 +103,7 @@ func TestStart(t *testing.T) {
 				b.Close()
 				c = a
 			}
-			err := Start(c, tc.scheme)
+			err := Start(c, tc.scheme, "example.com")
 			if (err == nil) != (tc.want == "") || err != nil && err.Error() != tc.want {
 				t.Errorf("%v, want %q", err, tc.want)
 			}

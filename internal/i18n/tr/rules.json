@@ -155,6 +155,11 @@
       "description": "Ne TLS 1.2 ne TLS 1.3 sunuyor. Güncel tarayıcılar hiç bağlanamaz.",
       "remediation": "TLS kütüphanesini güncelleyin ya da sunucunun önüne güncel bir ters vekil (reverse proxy) koyun."
     },
+    "protocol.no-starttls": {
+      "title": "Hizmette şifreleme yok",
+      "description": "Sunucu kendi protokolünü konuşuyor ama TLS'e geçiş sunmuyor. Parolalar ve içerik yolda okunabilir ve değiştirilebilir.",
+      "remediation": "Hizmete bir sertifika verin ve STARTTLS'i açın. Yalnızca yerelde kullanılıyorsa portu dışarıya kapatın."
+    },
     "protocol.no-tls13": {
       "title": "TLS 1.3 yok",
       "description": "TLS 1.3 daha hızlı bağlanır, zayıf seçenek bırakmaz ve kuantum bilgisayarlara dayanıklı şifreleme için gereklidir.",

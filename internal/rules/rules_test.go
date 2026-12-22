@@ -126,6 +126,13 @@ func (w *world) noTLS() {
 	w.h.Web = &facts.Web{PlainState: facts.Yes, Plain: []facts.Hop{{URL: "http://" + host + "/", Status: 200}}}
 }
 
+func (w *world) plainOnly(scheme string, port int) {
+	w.noTLS()
+	w.h.Target.Scheme, w.h.Target.Port = scheme, port
+	w.h.Status, w.h.Reason, w.h.Web = facts.StatusNoTLS, "the server does not offer STARTTLS", nil
+	w.h.Servers = []facts.Server{{Err: w.h.Reason, PlainOnly: true}}
+}
+
 func (w *world) parent(header string) {
 	p := newHost("example.com")
 	p.Chains = []Chain{chainOf(w.bundle, nil, now, nil, inter.Leaf([]string{"example.com"}), inter)}
@@ -531,6 +538,15 @@ var examples = map[string]struct{ hit, miss []example }{
 		miss: []example{{"TLS 1.2 unclear", 0, func(w *world) {
 			w.h.TLS.Versions = map[uint16]facts.State{tlswire.TLS11: facts.Yes, tlswire.TLS12: facts.Unknown, tlswire.TLS13: facts.No}
 		}}},
+	},
+	"protocol.no-starttls": {
+		hit: []example{
+			{"mail server", high_, func(w *world) { w.plainOnly("smtp", 25) }},
+			{"directory", high_, func(w *world) { w.plainOnly("ldap", 389) }},
+		},
+		miss: []example{
+			{"other trouble before TLS", 0, func(w *world) { w.plainOnly("smtp", 25); w.h.Servers[0].PlainOnly = false }},
+		},
 	},
 	"protocol.no-tls13": {
 		hit:  []example{{"off", low_, func(w *world) { w.h.TLS.Versions[tlswire.TLS13] = facts.No }}},

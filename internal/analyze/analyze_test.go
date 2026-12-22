@@ -468,6 +468,11 @@ func TestParseTarget(t *testing.T) {
 		"smtp://mail.example.com":         "smtp://mail.example.com:25",
 		"submission://mail.example.com":   "submission://mail.example.com:587",
 		"postgresql://db.example.com":     "postgres://db.example.com:5432",
+		"ldap://dc.example.com":           "ldap://dc.example.com:389",
+		"rdp://office.example.com:3390":   "rdp://office.example.com:3390",
+		"xmpp-server://chat.example.com":  "xmpp-server://chat.example.com:5269",
+		"imaps://mail.example.com":        "tls://mail.example.com:993",
+		"ldaps://dc.example.com:3269":     "tls://dc.example.com:3269",
 		"tls://example.com:993":           "tls://example.com:993",
 		"müller.de":                       "https://xn--mller-kva.de:443 domain",
 		"localhost":                       "https://localhost:443",
@@ -488,7 +493,7 @@ func TestParseTarget(t *testing.T) {
 			t.Errorf("%q: %s, %v; want %s", in, s, err, want)
 		}
 	}
-	for _, in := range []string{"", "  ", "*.example.com", "exa mple.com", "ldap://example.com", "example.com:99999", "example.com:x", "https://", "a@b.com", "--fail"} {
+	for _, in := range []string{"", "  ", "*.example.com", "exa mple.com", "gopher://example.com", "mysql://db.example.com", "db.example.com:3306", "example.com:99999", "example.com:x", "https://", "a@b.com", "--fail"} {
 		if got, _, err := ParseTarget(in); err == nil {
 			t.Errorf("%q was accepted as %s", in, got.URL())
 		}

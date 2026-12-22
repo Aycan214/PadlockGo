@@ -1,0 +1,193 @@
+package starttls
+
+import (
+	"bufio"
+	"bytes"
+	"encoding/binary"
+	"encoding/xml"
+	"errors"
+	"fmt"
+	"io"
+	"strings"
+
+	"github.com/Aycan214/certgate/internal/i18n"
+)
+
+// maxPacket bounds an answer that states its own length.
+const maxPacket = 16 << 10
+
+func (c *talk) read(n int) ([]byte, error) {
+	if n < 0 || n > maxPacket {
+		return nil, errors.New(i18n.T("the server announced an answer that is too long"))
+	}
+	b := make([]byte, n)
+	_, err := io.ReadFull(c.r, b)
+	return b, err
+}
+
+func reader(b []byte) *bufio.Reader { return bufio.NewReader(bytes.NewReader(b)) }
+
+func not(protocol string) error {
+	return fmt.Errorf(i18n.T("this does not look like a server for %s"), protocol)
+}
+
+// sieve reads the greeting of ManageSieve (RFC 5804): one capability per
+// line, then OK.
+func (c *talk) sieve() error {
+	found := false
+	for range maxLines {
+		line, err := c.line()
+		if err != nil {
+			return err
+		}
+		switch up := strings.ToUpper(line); {
+		case strings.HasPrefix(up, "OK"):
+			if !found {
+				return ErrNotOffered
+			}
+			return nil
+		case strings.HasPrefix(up, `"STARTTLS"`):
+			found = true
+		case !strings.HasPrefix(up, `"`):
+			return unexpected(line)
+		}
+	}
+	return errors.New(i18n.T("the server's answer never ends"))
+}
+
+// xmpp opens a stream (RFC 6120, section 5) and asks for TLS in it.
+func (c *talk) xmpp(scheme, host string) error {
+	space := "jabber:client"
+	if scheme == "xmpp-server" {
+		space = "jabber:server"
+	}
+	var to strings.Builder
+	xml.EscapeText(&to, []byte(host))
+	if _, err := fmt.Fprintf(c.conn, "<?xml version='1.0'?><stream:stream to='%s' xmlns='%s' xmlns:stream='http://etherx.jabber.org/streams' version='1.0'>", &to, space); err != nil {
+		return err
+	}
+	features, err := c.until("</stream:features>")
+	if err != nil {
+		return err
+	}
+	if !strings.Contains(features, "urn:ietf:params:xml:ns:xmpp-tls") {
+		return ErrNotOffered
+	}
+	if _, err := c.conn.Write([]byte("<starttls xmlns='urn:ietf:params:xml:ns:xmpp-tls'/>")); err != nil {
+		return err
+	}
+	answer, err := c.until(">")
+	if err != nil {
+		return err
+	}
+	if !strings.Contains(answer, "<proceed") {
+		return ErrNotOffered
+	}
+	if !strings.HasSuffix(answer, "/>") {
+		_, err = c.until("</proceed>")
+	}
+	return err
+}
+
+// until reads up to and including end. A server that closes the stream has
+// said why in it.
+func (c *talk) until(end string) (string, error) {
+	var b strings.Builder
+	for b.Len() < maxPacket {
+		x, err := c.r.ReadByte()
+		if err != nil {
+			return "", err
+		}
+		b.WriteByte(x)
+		s := b.String()
+		switch {
+		case strings.HasSuffix(s, end):
+			return s, nil
+		case strings.HasSuffix(s, "</stream:error>"):
+			return "", unexpected(s[strings.LastIndex(s, "<stream:error"):])
+		case b.Len() == 1 && x != '<':
+			return "", not("XMPP")
+		}
+	}
+	return "", errors.New(i18n.T("the server announced an answer that is too long"))
+}
+
+// ldap sends the StartTLS operation (RFC 4511, section 4.14).
+func (c *talk) ldap() error {
+	const oid = "1.3.6.1.4.1.1466.20037"
+	if _, err := c.conn.Write(append([]byte{0x30, 0x1D, 2, 1, 1, 0x77, 0x18, 0x80, 0x16}, oid...)); err != nil {
+		return err
+	}
+	body, err := c.element(0x30)
+	if err != nil {
+		return err
+	}
+	// The message number, then the answer (tag 0x78) with its result code.
+	d := &talk{r: reader(body)}
+	if _, err := d.element(2); err != nil {
+		return not("LDAP")
+	}
+	answer, err := d.element(0x78)
+	if err != nil {
+		return not("LDAP")
+	}
+	if code, err := (&talk{r: reader(answer)}).element(10); err != nil {
+		return not("LDAP")
+	} else if len(code) != 1 || code[0] != 0 {
+		return ErrNotOffered
+	}
+	return nil
+}
+
+// element reads one BER element with the given tag and returns its content.
+func (c *talk) element(tag byte) ([]byte, error) {
+	head, err := c.read(2)
+	if err != nil {
+		return nil, err
+	}
+	if head[0] != tag {
+		return nil, not("LDAP")
+	}
+	n := int(head[1])
+	if n >= 0x80 { // the length of the length; Active Directory always uses 4
+		size, err := c.read(n & 0x7F)
+		if err != nil {
+			return nil, err
+		}
+		if len(size) == 0 || len(size) > 4 {
+			return nil, not("LDAP")
+		}
+		n = 0
+		for _, x := range size {
+			n = n<<8 | int(x)
+		}
+	}
+	return c.read(n)
+}
+
+// rdp asks for TLS in the first packet of a remote desktop connection
+// (MS-RDPBCGR, section 2.2.1.1).
+func (c *talk) rdp() error {
+	request := []byte{3, 0, 0, 19, 14, 0xE0, 0, 0, 0, 0, 0, 1, 0, 8, 0, 3, 0, 0, 0}
+	if _, err := c.conn.Write(request); err != nil {
+		return err
+	}
+	head, err := c.read(4)
+	if err != nil {
+		return err
+	}
+	if head[0] != 3 {
+		return not("RDP")
+	}
+	b, err := c.read(int(binary.BigEndian.Uint16(head[2:])) - 4)
+	if err != nil {
+		return err
+	}
+	switch {
+	case len(b) < 7 || b[1] != 0xD0:
+		return not("RDP")
+	case len(b) < 15 || b[7] != 2 || b[11] == 0:
+		return ErrNotOffered // no answer to the question, a refusal, or the old encryption of RDP
+	}
+	return nil
+}

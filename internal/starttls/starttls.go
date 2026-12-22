@@ -13,16 +13,16 @@ import (
 )
 
 // Ports are the usual ports per scheme.
-var Ports = map[string]int{"https": 443, "tls": 443, "smtp": 25, "submission": 587, "imap": 143, "pop3": 110, "ftp": 21, "postgres": 5432}
+var Ports = map[string]int{
+	"https": 443, "tls": 443, "smtp": 25, "submission": 587, "lmtp": 24, "imap": 143, "pop3": 110, "sieve": 4190, "nntp": 119, "ftp": 21,
+	"ldap": 389, "xmpp": 5222, "xmpp-server": 5269, "rdp": 3389, "postgres": 5432,
+}
+
+// Direct are the schemes that speak TLS from the first byte, with their ports.
+var Direct = map[string]int{"smtps": 465, "imaps": 993, "pop3s": 995, "ldaps": 636, "ftps": 990}
 
 // Needed reports whether scheme starts in plain text.
-func Needed(scheme string) bool {
-	switch scheme {
-	case "smtp", "submission", "imap", "pop3", "ftp", "postgres":
-		return true
-	}
-	return false
-}
+func Needed(scheme string) bool { return scheme != "https" && scheme != "tls" && Ports[scheme] != 0 }
 
 // ErrNotOffered means that the server speaks the protocol but has no TLS.
 var ErrNotOffered = errors.New(i18n.N("the server does not offer STARTTLS"))
@@ -34,15 +34,19 @@ const (
 )
 
 // Start runs the plain-text part. After it the next byte belongs to TLS. The
-// caller sets the deadline.
-func Start(conn net.Conn, scheme string) error {
+// caller sets the deadline. XMPP servers want to know which host is meant.
+func Start(conn net.Conn, scheme, host string) error {
 	c := &talk{conn: conn, r: bufio.NewReaderSize(conn, maxLine)}
 	switch scheme {
-	case "smtp", "submission":
+	case "smtp", "submission", "lmtp":
 		if _, err := c.reply("220"); err != nil {
 			return err
 		}
-		lines, err := c.ask("EHLO certgate.invalid", "250")
+		hello := "EHLO certgate.invalid"
+		if scheme == "lmtp" {
+			hello = "LHLO certgate.invalid"
+		}
+		lines, err := c.ask(hello, "250")
 		if err != nil {
 			return err
 		}
@@ -87,6 +91,39 @@ func Start(conn net.Conn, scheme string) error {
 		}
 		if _, err := c.ask("AUTH TLS", "234"); err != nil {
 			return offered(err)
+		}
+	case "nntp":
+		if line, err := c.line(); err != nil {
+			return err
+		} else if !strings.HasPrefix(line, "20") {
+			return unexpected(line)
+		}
+		if _, err := c.ask("STARTTLS", "382"); err != nil {
+			return offered(err)
+		}
+	case "sieve":
+		if err := c.sieve(); err != nil {
+			return err
+		}
+		if err := c.send("STARTTLS"); err != nil {
+			return err
+		}
+		if line, err := c.line(); err != nil {
+			return err
+		} else if !strings.HasPrefix(line, "OK") {
+			return ErrNotOffered
+		}
+	case "xmpp", "xmpp-server":
+		if err := c.xmpp(scheme, host); err != nil {
+			return err
+		}
+	case "ldap":
+		if err := c.ldap(); err != nil {
+			return err
+		}
+	case "rdp":
+		if err := c.rdp(); err != nil {
+			return err
 		}
 	case "postgres":
 		// SSLRequest: length 8, code 80877103. The answer is one byte.

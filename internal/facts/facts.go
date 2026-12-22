@@ -38,8 +38,8 @@ const (
 
 // Target is a server to check.
 type Target struct {
-	// Scheme is https, or the protocol that starts in plain text: smtp, imap,
-	// pop3, ftp, postgres; "tls" is TLS without HTTP.
+	// Scheme is https, or a protocol that starts in plain text such as smtp
+	// (starttls.Ports lists them); "tls" is TLS without HTTP.
 	Scheme string
 	Host   string // lower case, ASCII (punycode)
 	Port   int
@@ -103,7 +103,9 @@ type Server struct {
 	Down bool
 	// Silent: Down because no answer came in time, not because it was refused.
 	Silent bool
-	Chain  Chain
+	// PlainOnly: it speaks the protocol, but has no STARTTLS.
+	PlainOnly bool
+	Chain     Chain
 }
 
 // TLS is what the server offers.

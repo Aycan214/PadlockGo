@@ -163,6 +163,12 @@ func (e *eval) host() {
 	if e.h.File == "" && e.h.Target.HTTP() {
 		e.web()
 	}
+	if e.h.PlainOnly() {
+		f := e.add("protocol.no-starttls", "", i18n.Tf("%s: %s.", e.h.Target.URL(), i18n.T(e.h.Reason)))
+		if e.h.Target.Scheme == "smtp" {
+			f.Evidence += " " + i18n.T("Mail to this server crosses the internet in plain text.")
+		}
+	}
 	if e.h.DNS != nil {
 		e.dns()
 	}
@@ -180,6 +186,9 @@ func (e *eval) host() {
 func (e *eval) mail() {
 	for i := range e.out {
 		f := &e.out[i]
+		if f.RuleID == "protocol.no-starttls" {
+			continue // this is the plain text that the others are compared with
+		}
 		switch f.Category {
 		case scanner.CategoryCert, scanner.CategoryTrust, scanner.CategoryRenewal:
 			if f.Severity > medium {
@@ -233,4 +242,9 @@ func issuerName(c *x509.Certificate) string {
 		return "?"
 	}
 	return name
+}
+
+// PlainOnly: the service answers in its own protocol, but has no TLS.
+func (h *Host) PlainOnly() bool {
+	return h.Status == facts.StatusNoTLS && slices.ContainsFunc(h.Servers, func(s facts.Server) bool { return s.PlainOnly })
 }
