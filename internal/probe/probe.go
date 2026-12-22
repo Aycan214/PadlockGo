@@ -13,6 +13,8 @@ import (
 	"io"
 	"net"
 	"net/netip"
+	"os"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -417,7 +419,7 @@ func (s *session) first(ctx context.Context) (srv facts.Server, web *facts.Web, 
 		s.addChain(h.chain)
 		srv.Chain = h.chain
 		if web != nil {
-			s.secure(ctx, web, h.conn)
+			s.secure(ctx, web, h.conn, !h.clientCert)
 			if h.clientCert && len(web.Secure) > 0 && web.Secure[0].Err != "" {
 				s.tls.ClientCertRequired = true
 			}
@@ -507,6 +509,9 @@ func (s *session) addChain(c facts.Chain) {
 func (s *session) gap(what, reason string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if slices.ContainsFunc(s.gaps, func(g facts.Gap) bool { return g.What == what }) {
+		return
+	}
 	s.gaps = append(s.gaps, facts.Gap{What: what, Reason: reason})
 }
 
@@ -521,8 +526,16 @@ func (s *session) hostPort(scheme string, port int) string {
 	return host + ":" + strconv.Itoa(port)
 }
 
-func isRefused(err error) bool {
-	return errors.Is(err, syscall.ECONNREFUSED) || strings.Contains(err.Error(), "refused")
+// isErrno compares the system's error number; Windows has its own.
+func isErrno(err error, unix syscall.Errno, windows int) bool {
+	var no syscall.Errno
+	return errors.As(err, &no) && (no == unix || runtime.GOOS == "windows" && int(no) == windows)
+}
+
+func isRefused(err error) bool { return isErrno(err, syscall.ECONNREFUSED, 10061) }
+
+func isReset(err error) bool {
+	return isErrno(err, syscall.ECONNRESET, 10054) || isErrno(err, syscall.ECONNABORTED, 10053)
 }
 
 var (
@@ -540,14 +553,23 @@ func dialError(err error) string {
 		return i18n.T(timedOut)
 	case errors.Is(err, context.Canceled):
 		return i18n.T("the run was interrupted")
-	case errors.Is(err, syscall.ENETUNREACH), errors.Is(err, syscall.EHOSTUNREACH), strings.Contains(err.Error(), "unreachable"):
+	case isErrno(err, syscall.ENETUNREACH, 10051), isErrno(err, syscall.EHOSTUNREACH, 10065):
 		return i18n.T("there is no route to this address")
 	}
+	return inner(err)
+}
+
+// inner drops the addresses and the name of the system call from an error.
+func inner(err error) string {
 	var oe *net.OpError
 	if errors.As(err, &oe) && oe.Err != nil {
-		return oe.Err.Error()
+		err = oe.Err
 	}
-	return err.Error()
+	var se *os.SyscallError
+	if errors.As(err, &se) {
+		err = se.Err
+	}
+	return strings.TrimSuffix(err.Error(), ".")
 }
 
 // tlsError shortens an error of crypto/tls.
@@ -555,12 +577,12 @@ func tlsError(err error) string {
 	if err == nil {
 		return ""
 	}
-	if errors.Is(err, io.EOF) {
+	if errors.Is(err, io.EOF) || isReset(err) {
 		return i18n.T("the server closed the connection during the handshake")
 	}
 	var ne net.Error
 	if errors.As(err, &ne) && ne.Timeout() || errors.Is(err, context.DeadlineExceeded) {
 		return i18n.T("the server did not finish the handshake in time")
 	}
-	return strings.TrimPrefix(strings.TrimPrefix(err.Error(), "remote error: "), "tls: ")
+	return strings.TrimPrefix(strings.TrimPrefix(inner(err), "remote error: "), "tls: ")
 }

@@ -23,11 +23,15 @@ const (
 	maxBytes = 64 << 10
 )
 
-// secure follows https://host/ on the connection that is already open.
-func (s *session) secure(ctx context.Context, web *facts.Web, c *tls.Conn) {
+// secure follows https://host/ on the connection that is already open, and
+// once more on a new one if that got lost.
+func (s *session) secure(ctx context.Context, web *facts.Web, c *tls.Conn, again bool) {
 	start := "https://" + s.hostPort("https", s.target.Port) + "/"
 	c.SetDeadline(time.Now().Add(s.Timeout))
 	web.Secure = s.follow(ctx, start, c)
+	if e := web.Secure[0].Err; again && e != "" && e != i18n.T(notHTTP) && ctx.Err() == nil {
+		web.Secure = s.follow(ctx, start, nil)
+	}
 }
 
 // plain follows http://host/. Port 80 only means something for port 443.
@@ -158,16 +162,18 @@ func (s *session) open(ctx context.Context, u *url.URL) (net.Conn, error) {
 	return tc, nil
 }
 
+var notHTTP = i18n.N("the answer is not HTTP")
+
 func webError(err error) string {
 	var ne net.Error
 	if errors.As(err, &ne) && ne.Timeout() {
 		return i18n.T("no HTTP answer in time")
 	}
-	if errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) {
+	if errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) || isReset(err) {
 		return i18n.T("the server closed the connection without an HTTP answer")
 	}
 	if strings.Contains(err.Error(), "malformed HTTP") {
-		return i18n.T("the answer is not HTTP")
+		return i18n.T(notHTTP)
 	}
 	return tlsError(err)
 }

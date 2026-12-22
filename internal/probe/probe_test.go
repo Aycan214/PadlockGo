@@ -9,10 +9,12 @@ import (
 	"net"
 	"net/http"
 	"net/netip"
+	"os"
 	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
+	"syscall"
 	"testing"
 	"time"
 
@@ -347,6 +349,31 @@ func TestWrongPortForFirstAddress(t *testing.T) {
 	}
 	if e.Servers[1].Err == "" || !e.Servers[1].Down {
 		t.Skip("127.0.0.2 answers too on this system")
+	}
+}
+
+// The first request may be lost; what is reported must be the second answer.
+func TestLostRequest(t *testing.T) {
+	var n atomic.Int32
+	_, port := website(t, config(host), func(w http.ResponseWriter, _ *http.Request) {
+		if n.Add(1) == 1 {
+			panic(http.ErrAbortHandler)
+		}
+		w.Header().Set("Strict-Transport-Security", "max-age=1")
+	}, nil)
+	e := prober().Endpoint(context.Background(), target(port))
+	if w := e.Web.Secure[0]; w.Err != "" || len(w.HSTS) != 1 {
+		t.Errorf("%+v", w)
+	}
+}
+
+func TestErrorsNameNoAddress(t *testing.T) {
+	reset := &net.OpError{Op: "read", Net: "tcp", Source: &net.TCPAddr{IP: net.IPv4(192, 168, 0, 5), Port: 1}, Err: &os.SyscallError{Syscall: "wsarecv", Err: syscall.ECONNRESET}}
+	other := &net.OpError{Op: "read", Net: "tcp", Source: &net.TCPAddr{IP: net.IPv4(192, 168, 0, 5), Port: 1}, Err: &os.SyscallError{Syscall: "wsarecv", Err: errors.New("something new.")}}
+	for _, text := range []string{dialError(reset), tlsError(reset), webError(reset), dialError(other), tlsError(other), webError(other)} {
+		if strings.Contains(text, "192.168") || strings.Contains(text, "wsarecv") || strings.HasSuffix(text, ".") {
+			t.Errorf("%q", text)
+		}
 	}
 }
 

@@ -196,47 +196,63 @@ func (s *session) modern(ctx context.Context) {
 	}
 }
 
-// legacy asks about TLS 1.2 and older.
+// weakSuites are the suites a finding may be about, and the exotic ones;
+// strongSuites are the rest.
+var weakSuites, strongSuites = func() (weak, strong []uint16) {
+	for _, id := range commonSuites {
+		if c := tlswire.Lookup(id); c.Broken() || c.Enc == "3DES" {
+			weak = append(weak, id)
+		} else {
+			strong = append(strong, id)
+		}
+	}
+	return append(weak, exoticSuites...), strong
+}()
+
+// legacy asks about TLS 1.2 and older. The questions that matter most come
+// first, in case the server is slow: the versions, then the weak suites, then
+// the rest of the list.
 func (s *session) legacy(ctx context.Context) {
-	newest, known := true, map[uint16]bool{}
+	var accepted []uint16
+	known := map[uint16]bool{}
+	first := map[uint16]uint16{}
 	for _, v := range []uint16{tlswire.TLS12, tlswire.TLS11, tlswire.TLS10, tlswire.SSL30} {
 		r, state, reason := s.offer(ctx, s.hello(v))
 		if state == facts.Yes && r.Version != v {
 			state = facts.No // it answered with an older version
 		}
 		s.setVersion(v, state)
-		if state == facts.Unknown {
+		switch state {
+		case facts.Unknown:
 			s.gap(tlswire.VersionName(v), reason)
-			continue
+		case facts.Yes:
+			s.note(r)
+			accepted, first[v] = append(accepted, v), r.Suite
 		}
-		if state == facts.No {
-			continue
+	}
+	add := func(v uint16, rest []uint16) {
+		s.mu.Lock()
+		found := s.tls.Suites[v]
+		s.mu.Unlock()
+		if len(found) == 0 {
+			found = []uint16{first[v]}
 		}
-		s.note(r)
-		found := []uint16{r.Suite}
-		rest := without(commonSuites, r.Suite)
-		if newest {
-			// The complete list, once: the versions of a server share it.
-			found = s.enumerate(ctx, v, found, rest)
-			found = s.enumerate(ctx, v, found, exoticSuites)
-			newest = false
-		} else {
-			// Older versions may still accept a weak suite of their own; those
-			// that a newer version already accepted say nothing new.
-			var weak []uint16
-			for _, id := range rest {
-				if c := tlswire.Lookup(id); !known[id] && (c.Broken() || c.Enc == "3DES") {
-					weak = append(weak, id)
-				}
-			}
-			found = s.enumerate(ctx, v, found, weak)
-		}
+		// What a newer version accepted already says nothing new.
+		rest = slices.DeleteFunc(slices.Clone(rest), func(id uint16) bool { return known[id] || slices.Contains(found, id) })
+		found = s.enumerate(ctx, v, found, rest)
 		for _, id := range found {
 			known[id] = true
 		}
 		s.mu.Lock()
 		s.tls.Suites[v] = found
 		s.mu.Unlock()
+	}
+	for _, v := range accepted {
+		add(v, weakSuites)
+	}
+	if len(accepted) > 0 {
+		// The complete list, once: the versions of a server share it.
+		add(accepted[0], strongSuites)
 	}
 }
 
