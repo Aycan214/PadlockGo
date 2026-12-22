@@ -6,6 +6,7 @@ import (
 	"crypto/tls"
 	"crypto/x509"
 	"errors"
+	"fmt"
 	"io"
 	"log"
 	"math/big"
@@ -21,6 +22,7 @@ import (
 	"github.com/Aycan214/certgate/internal/certfile"
 	"github.com/Aycan214/certgate/internal/discover"
 	"github.com/Aycan214/certgate/internal/facts"
+	"github.com/Aycan214/certgate/internal/i18n"
 	"github.com/Aycan214/certgate/internal/probe"
 	"github.com/Aycan214/certgate/internal/scanner"
 	"github.com/Aycan214/certgate/internal/testpki"
@@ -333,6 +335,64 @@ func TestFile(t *testing.T) {
 	if rep.Coverage.Checked != 1 || rep.Endpoints[0].URL != "chain.pem" {
 		t.Errorf("%+v", rep.Coverage)
 	}
+}
+
+// The language of the report must not decide about the result.
+func TestLanguageChangesNoResult(t *testing.T) {
+	defer i18n.SetLang("en")
+	n := newInternet(t)
+	n.serve("www.example.com", ca.Leaf([]string{"www.example.com"}), ca)
+	n.serve("wrong.example.com", ca.Leaf([]string{"www.example.com"}))
+	n.names["down.example.com"] = "127.0.0.200"
+	n.talk("chat.example.com", "220 hello, this is something else\r\n")
+	n.talk("silent.example.com", "")
+	result := func(lang string) (out []string) {
+		i18n.SetLang(lang)
+		rep := scan(t, n.options("www.example.com", "wrong.example.com", "down.example.com", "chat.example.com", "silent.example.com"))
+		for _, f := range rep.Findings {
+			out = append(out, fmt.Sprint(f.RuleID, f.Host, f.Severity, f.Confidence))
+		}
+		for _, g := range rep.Coverage.NotChecked {
+			out = append(out, fmt.Sprintf("%s %s %t", g.Host, g.Status, g.Counts))
+		}
+		slices.Sort(out)
+		return append(out, fmt.Sprint(scanner.ComputeReadiness(rep).Score, scanner.ComputeReadiness(rep).Verdict))
+	}
+	en, tr := result("en"), result("tr")
+	if !slices.Equal(en, tr) {
+		t.Errorf("en: %q\ntr: %q", en, tr)
+	}
+	for _, want := range []string{"chat.example.com unknown false", "silent.example.com unknown true", "down.example.com unreachable true"} {
+		if !slices.Contains(en, want) {
+			t.Errorf("no %q in %q", want, en)
+		}
+	}
+}
+
+// talk starts a TLS server that says text and hangs up.
+func (n *internet) talk(name, text string) {
+	n.t.Helper()
+	leaf := ca.Leaf([]string{name})
+	addr := netip.AddrFrom4([4]byte{127, 0, 0, byte(len(n.names) + 1)}).String()
+	l, err := tls.Listen("tcp", net.JoinHostPort(addr, itoa(n.port)), &tls.Config{Certificates: []tls.Certificate{{Certificate: [][]byte{leaf.Cert.Raw, ca.Cert.Raw}, PrivateKey: leaf.Key}}})
+	if err != nil {
+		n.t.Skip(err)
+	}
+	n.names[name] = addr
+	n.t.Cleanup(func() { l.Close() })
+	go func() {
+		for {
+			c, err := l.Accept()
+			if err != nil {
+				return
+			}
+			go func() {
+				defer c.Close()
+				io.WriteString(c, text)
+				io.CopyN(io.Discard, c, 1)
+			}()
+		}
+	}()
 }
 
 func TestOnlyAndSkip(t *testing.T) {

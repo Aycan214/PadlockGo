@@ -24,12 +24,15 @@ const (
 )
 
 // secure follows https://host/ on the connection that is already open, and
-// once more on a new one if that got lost.
+// twice more on a new one if that got lost.
 func (s *session) secure(ctx context.Context, web *facts.Web, c *tls.Conn, again bool) {
 	start := "https://" + s.hostPort("https", s.target.Port) + "/"
 	c.SetDeadline(time.Now().Add(s.Timeout))
 	web.Secure = s.follow(ctx, start, c)
-	if e := web.Secure[0].Err; again && e != "" && e != i18n.T(notHTTP) && ctx.Err() == nil {
+	for range 2 {
+		if h := web.Secure[0]; !again || h.Err == "" || h.NotHTTP || ctx.Err() != nil {
+			return
+		}
 		web.Secure = s.follow(ctx, start, nil)
 	}
 }
@@ -80,7 +83,7 @@ func (s *session) get(ctx context.Context, raw string, c net.Conn) facts.Hop {
 	}
 	if c == nil {
 		if c, err = s.open(ctx, u); err != nil {
-			hop.Err = dialError(err)
+			hop.Err, hop.NoConn = dialError(err), true
 			return hop
 		}
 	}
@@ -99,7 +102,7 @@ func (s *session) get(ctx context.Context, raw string, c net.Conn) facts.Hop {
 	}
 	resp, err := http.ReadResponse(bufio.NewReader(io.LimitReader(c, maxBytes)), req)
 	if err != nil {
-		hop.Err = webError(err)
+		hop.Err, hop.NotHTTP = webError(err), malformed(err)
 		return hop
 	}
 	resp.Body.Close()
@@ -162,7 +165,7 @@ func (s *session) open(ctx context.Context, u *url.URL) (net.Conn, error) {
 	return tc, nil
 }
 
-var notHTTP = i18n.N("the answer is not HTTP")
+func malformed(err error) bool { return strings.Contains(err.Error(), "malformed HTTP") }
 
 func webError(err error) string {
 	var ne net.Error
@@ -172,8 +175,8 @@ func webError(err error) string {
 	if errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) || isReset(err) {
 		return i18n.T("the server closed the connection without an HTTP answer")
 	}
-	if strings.Contains(err.Error(), "malformed HTTP") {
-		return i18n.T(notHTTP)
+	if malformed(err) {
+		return i18n.T("the answer is not HTTP")
 	}
 	return tlsError(err)
 }

@@ -179,6 +179,8 @@ type Hop struct {
 	Location string // absolute, empty if there is no redirect
 	HSTS     []string
 	Err      string
+	// NoConn: the connection failed. NotHTTP: something else answered.
+	NoConn, NotHTTP bool
 }
 
 // Web is what the website does.

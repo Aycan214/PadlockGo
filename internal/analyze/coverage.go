@@ -17,6 +17,7 @@ import (
 // coverage writes down what was seen and what was not.
 func (r *run) coverage() {
 	c := &r.rep.Coverage
+	again := i18n.T("Run certgate again. If it stays this way, a firewall probably limits connections from here; allow this machine or raise --timeout.")
 	for _, h := range r.hosts {
 		t := h.Target
 		c.Connections += h.Connections
@@ -46,7 +47,7 @@ func (r *run) coverage() {
 		}
 		c.Checked++
 		for _, g := range h.Gaps {
-			gap(g.What, "unknown", i18n.T(g.Reason), i18n.T("Run certgate again. If it stays this way, a firewall probably limits connections from here; allow this machine or raise --timeout."), true)
+			gap(g.What, "unknown", i18n.T(g.Reason), again, true)
 		}
 		for _, ch := range h.Chains {
 			if ch.Leaf() == nil {
@@ -66,11 +67,15 @@ func (r *run) coverage() {
 		}
 		if w := h.Web; w != nil && r.category(scanner.CategoryHTTPS) {
 			if len(w.Secure) > 0 && w.Secure[0].Err != "" {
+				fix := i18n.T("If this is not a website, name its protocol, for example tls://host:port.")
+				if w.Secure[0].NoConn {
+					fix = again
+				}
 				// Another protocol on this port is not a missing answer.
-				gap(i18n.T("website"), "unknown", i18n.T(w.Secure[0].Err), i18n.T("If this is not a website, name its protocol, for example tls://host:port."), w.Secure[0].Err != "the answer is not HTTP")
+				gap(i18n.T("website"), "unknown", i18n.T(w.Secure[0].Err), fix, !w.Secure[0].NotHTTP)
 			}
 			if w.PlainState == facts.Unknown {
-				gap(i18n.T("redirect from HTTP"), "unknown", i18n.T(w.Note), i18n.T("Run certgate again. If it stays this way, a firewall probably limits connections from here; allow this machine or raise --timeout."), true)
+				gap(i18n.T("redirect from HTTP"), "unknown", i18n.T(w.Note), again, true)
 			}
 		}
 	}
