@@ -6,6 +6,8 @@ First version. The tool was called certgate while it was being written.
 
 - 61 rules for certificates, browser trust, renewal, protocols, ciphers, HTTPS and
   HSTS, DNS and the consistency of several servers.
+- A cipher that is broken and has no forward secrecy either is reported for both, the
+  second as a remark: one change to the cipher list fixes them.
 - A calendar of the days on which something stops working, and `--at` to look at
   any other day.
 - Finds the hosts of a domain in the public certificate logs.

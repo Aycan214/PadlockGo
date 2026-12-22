@@ -410,6 +410,7 @@
     "the protocol %s is not supported (use %s)": "%s protokolü desteklenmiyor (şunlardan birini kullanın: %s)",
     "update: %v; the data you have stays in use": "update: %v; eldeki veriler kullanılmaya devam ediyor",
     "usage: padlockgo discover example.com > hosts.txt": "kullanım: padlockgo discover example.com > hosts.txt",
-    "usage: padlockgo rules [ID]": "kullanım: padlockgo rules [ID]"
+    "usage: padlockgo rules [ID]": "kullanım: padlockgo rules [ID]",
+    "These ciphers are weak in themselves and reported for that; taking them off the list fixes this as well.": "Bu şifreler zaten zayıf olduğu için ayrıca bildirildi; onları listeden çıkarmak bunu da düzeltir."
   }
 }

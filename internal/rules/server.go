@@ -73,7 +73,7 @@ func (e *eval) noBrowser() bool {
 
 func (e *eval) cipher() {
 	t := e.h.TLS
-	var broken, triple, static, dhe []string
+	var broken, triple, static, weakStatic, dhe []string
 	var forward, aead12, any12 bool
 	for _, version := range []uint16{tlswire.TLS12, tlswire.TLS11, tlswire.TLS10, tlswire.SSL30} {
 		for _, id := range t.Suites[version] {
@@ -93,10 +93,13 @@ func (e *eval) cipher() {
 				put(&broken)
 			case s.Enc == "3DES":
 				put(&triple)
-			case s.Kx == "RSA" || s.Kx == "DH" || s.Kx == "ECDH":
+			case static12(s):
 				put(&static)
 			case s.Kx == "DHE":
 				put(&dhe)
+			}
+			if static12(s) && (s.Broken() || s.Enc == "3DES") {
+				put(&weakStatic)
 			}
 		}
 	}
@@ -111,11 +114,15 @@ func (e *eval) cipher() {
 		e.add("cipher.3des", "", i18n.Tf("Accepted: %s.", some(triple, 6)))
 	}
 	if len(static) > 0 {
-		f := e.add("cipher.static-rsa", "", i18n.Tf("Accepted: %s.", some(static, 6)))
+		f := e.add("cipher.static-rsa", "", i18n.Tf("Accepted: %s.", some(append(static, weakStatic...), 6)))
 		if !forward && t.Versions[tlswire.TLS13] == facts.No {
 			f.Severity = high
 			f.Evidence += " " + i18n.T("There is nothing better on offer, and modern clients such as Go no longer connect this way.")
 		}
+	} else if len(weakStatic) > 0 {
+		// The second fault of a cipher that is reported anyway.
+		e.add("cipher.static-rsa", "", i18n.Tf("Accepted: %s.", some(weakStatic, 6))+" "+
+			i18n.T("These ciphers are weak in themselves and reported for that; taking them off the list fixes this as well."))
 	}
 	switch {
 	case t.DHBits > 1024 && !prime(t):
@@ -136,6 +143,9 @@ func (e *eval) cipher() {
 		e.add("cipher.no-post-quantum", "", i18n.Tf("Groups on offer: %s.", some(groupNames(t.Groups), 6)))
 	}
 }
+
+// static12: the key exchange rests on the key of the certificate alone.
+func static12(s tlswire.Suite) bool { return s.Kx == "RSA" || s.Kx == "DH" || s.Kx == "ECDH" }
 
 func suiteNames(ids []uint16) []string {
 	var out []string

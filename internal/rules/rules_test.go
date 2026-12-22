@@ -890,6 +890,37 @@ func TestOneCauseOneFinding(t *testing.T) {
 	}
 }
 
+// A broken cipher without forward secrecy has both faults. The second one is
+// small print: the same change to the cipher list removes it.
+func TestWeakCipherWithoutForwardSecrecy(t *testing.T) {
+	const null, triple, dheNull = 0x003b, 0x000a, 0xc010 // RSA NULL, RSA 3DES, ECDHE NULL
+	for name, tc := range map[string]struct {
+		suites []uint16
+		tls13  facts.State
+		want   scanner.Severity
+		same   bool // the evidence says that one change is enough
+	}{
+		"no encryption":                {[]uint16{gcm, null}, facts.Yes, low_, true},
+		"3DES":                         {[]uint16{gcm, triple}, facts.Yes, low_, true},
+		"nothing else on offer":        {[]uint16{rc4}, facts.No, low_, true},
+		"next to a sound one":          {[]uint16{gcm, null, rsaGCM}, facts.Yes, low_, false},
+		"broken but with ephemeral DH": {[]uint16{gcm, dheNull}, facts.Yes, 0, false},
+	} {
+		w := healthy()
+		w.h.TLS.Suites[tlswire.TLS12] = tc.suites
+		w.h.TLS.Versions[tlswire.TLS13] = tc.tls13
+		f := find(Run(w.Input), "cipher.static-rsa")
+		switch {
+		case f == nil:
+			if tc.want != 0 {
+				t.Errorf("%s: not reported", name)
+			}
+		case f.Severity != tc.want || strings.Contains(f.Evidence, "fixes this as well") != tc.same:
+			t.Errorf("%s: %s %q", name, f.Severity, f.Evidence)
+		}
+	}
+}
+
 // Renewing a certificate must not turn accepted findings into new ones.
 func TestFingerprintSurvivesRenewal(t *testing.T) {
 	fp := func(days int) string {
