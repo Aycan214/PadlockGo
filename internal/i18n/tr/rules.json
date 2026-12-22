@@ -245,6 +245,11 @@
       "description": "Başlık var ama RFC 6797 kurallarına uymuyor. Tarayıcı, başlık hiç yokmuş gibi davranır.",
       "remediation": "Tam olarak bir başlık gönderin, şu biçimde: Strict-Transport-Security: max-age=63072000; includeSubDomains."
     },
+    "https.hsts-twice": {
+      "title": "HSTS başlığı birden fazla kez gönderiliyor",
+      "description": "Tarayıcılar yalnızca ilk başlığı okur. Diğerinde yapılan değişiklik etkisiz kalır; örneğin vekil sunucu kendi başlığını gönderirken uygulamadaki ayarı değiştirmek gibi.",
+      "remediation": "Başlığı tek bir yerden gönderin: ya vekil sunucudan ya uygulamadan."
+    },
     "https.hsts-breaks-subdomain": {
       "title": "Üst alan adının HSTS ayarı ziyaretçileri dışarıda bırakıyor",
       "description": "Üst alan adı includeSubDomains gönderiyor; bu yüzden tarayıcılar bu sunucuya da yalnızca HTTPS ile bağlanıyor. Burada çalışan bir HTTPS yok ve ziyaretçilere devam etme seçeneği sunulmuyor.",

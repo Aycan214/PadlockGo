@@ -2,6 +2,7 @@ package rules
 
 import (
 	"net/url"
+	"slices"
 	"strings"
 
 	"github.com/Aycan214/certgate/internal/facts"
@@ -130,6 +131,13 @@ func (e *eval) header(first facts.Hop) {
 		return
 	}
 	raw := first.HSTS[0]
+	if len(first.HSTS) > 1 {
+		if i := slices.IndexFunc(first.HSTS, func(h string) bool { return h != raw }); i > 0 {
+			e.add("https.hsts-twice", "", i18n.Tf("Browsers use the first header, %q, and ignore %q.", raw, first.HSTS[i]))
+		} else {
+			e.add("https.hsts-twice", "", i18n.Tf("Both say %q, so nothing goes wrong today.", raw)).Severity = info
+		}
+	}
 	p, err := hsts.Parse(raw)
 	if err != nil {
 		e.add("https.hsts-invalid", "", i18n.Tf("The server sends %q: %s.", raw, err))

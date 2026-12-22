@@ -626,6 +626,13 @@ var examples = map[string]struct{ hit, miss []example }{
 		hit:  []example{{"no max-age", medium_, func(w *world) { w.hsts("includeSubDomains") }}, {"twice", medium_, func(w *world) { w.hsts("max-age=1; max-age=2") }}},
 		miss: []example{{"quoted, unknown directive", 0, func(w *world) { w.hsts(`max-age="31536000"; foo=bar;`) }}},
 	},
+	"https.hsts-twice": {
+		hit: []example{
+			{"different", low_, func(w *world) { w.h.Web.Secure[0].HSTS = []string{"max-age=63072000", "max-age=0"} }},
+			{"the same", scanner.SeverityInfo, func(w *world) { w.h.Web.Secure[0].HSTS = []string{"max-age=63072000", "max-age=63072000"} }},
+		},
+		miss: []example{{"once", 0, func(w *world) { w.hsts("max-age=63072000") }}},
+	},
 	"https.hsts-breaks-subdomain": {
 		hit:  []example{{"parent covers it", high_, func(w *world) { w.noTLS(); w.parent("max-age=31536000; includeSubDomains") }}},
 		miss: []example{{"parent does not", 0, func(w *world) { w.noTLS(); w.parent("max-age=31536000") }}},

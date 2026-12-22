@@ -1,5 +1,7 @@
 {
   "ui": {
+    "Browsers use the first header, %q, and ignore %q.": "Tarayıcılar ilk başlığı (%q) kullanır, %q başlığını yok sayar.",
+    "Both say %q, so nothing goes wrong today.": "İkisi de aynı: %q. Bu yüzden şu an bir sorun çıkmıyor.",
     " (%d more to verify by hand; they don't fail the gate)": " (elle doğrulanması gereken %d bulgu daha var; bunlar kapıyı düşürmez)",
     " (+%d ignored)": " (+%d yok sayıldı)",
     " and %d more": " ve %d tane daha",
