@@ -159,13 +159,20 @@ func because(ctx context.Context, err error, words func(error) string) string {
 	return words(err)
 }
 
-// session is the check of one endpoint.
+// glanceMost is how many connections a further address of a name gets.
+const glanceMost = 10
+
+// session is the check of one address: the one that is examined in full, or
+// a further one that gets a few questions.
 type session struct {
 	*Prober
 	target facts.Target
-	addr   netip.Addr // the address that is examined in full
-	slots  chan struct{}
+	addr   netip.Addr
+	slots  chan struct{} // shared by all addresses of the name
 	conns  atomic.Int32
+	most   int  // connections
+	glance bool // a further address
+	page   bool // and its page is worth a request
 
 	mu sync.Mutex
 	// base is a hello this server accepts, to tell "no" from "gone".
@@ -178,6 +185,17 @@ type session struct {
 	late string
 	gaps []facts.Gap
 	tls  *facts.TLS
+}
+
+func (p *Prober) session(t facts.Target, slots chan struct{}) *session {
+	return &session{Prober: p, target: t, slots: slots, most: p.MaxConns, tls: &facts.TLS{Versions: map[uint16]facts.State{}, Suites: map[uint16][]uint16{}}}
+}
+
+// further is a session for another address of the same name.
+func (s *session) further(a netip.Addr, page bool) *session {
+	o := s.Prober.session(s.target, s.slots)
+	o.addr, o.most, o.glance, o.page, o.tls.Partial = a, min(s.most, glanceMost), true, page, true
+	return o
 }
 
 // Endpoint examines t.
@@ -211,9 +229,13 @@ func (p *Prober) Endpoint(ctx context.Context, t facts.Target) *facts.Endpoint {
 	}
 	defer done()
 
-	s := &session{Prober: p, target: t, slots: make(chan struct{}, p.PerHost), tls: &facts.TLS{Versions: map[uint16]facts.State{}, Suites: map[uint16][]uint16{}}}
+	s := p.session(t, make(chan struct{}, p.PerHost))
+	var others []*session
 	defer func() {
 		e.Connections = int(s.conns.Load())
+		for _, o := range others {
+			e.Connections += int(o.conns.Load())
+		}
 		e.Gaps = append(e.Gaps, s.gaps...)
 	}()
 
@@ -266,9 +288,13 @@ func (p *Prober) Endpoint(ctx context.Context, t facts.Target) *facts.Endpoint {
 	// The other addresses come before the many questions to the first one: a
 	// firewall that limits connections would make them look dead afterwards.
 	var wg sync.WaitGroup
-	others := make([]facts.Server, len(e.Addresses)-examined-1)
-	for i, a := range e.Addresses[examined+1:] {
-		wg.Go(func() { others[i] = s.other(most, a) })
+	page := web != nil && len(web.Secure) > 0 && web.Secure[0].Err == ""
+	for _, a := range e.Addresses[examined+1:] {
+		others = append(others, s.further(a, page))
+	}
+	servers := make([]facts.Server, len(others))
+	for i, o := range others {
+		wg.Go(func() { servers[i] = o.other(most) })
 	}
 	wg.Wait()
 
@@ -286,16 +312,22 @@ func (p *Prober) Endpoint(ctx context.Context, t facts.Target) *facts.Endpoint {
 		s.gap(i18n.T("TLS versions and ciphers"), i18n.T("the server stopped answering while it was being checked, so a dropped connection may not have been a refusal"))
 	}
 
-	for i := range others {
-		if others[i].Down && ctx.Err() == nil && !s.database() {
-			wg.Go(func() { others[i] = s.other(all, others[i].Addr) }) // still no answer?
-		}
+	for i, o := range others {
+		wg.Go(func() {
+			if servers[i].Down && ctx.Err() == nil && !s.database() {
+				servers[i] = o.other(all) // still no answer?
+			}
+			if servers[i].TLS != nil {
+				o.few(most)
+				servers[i].Gaps = o.gaps
+			}
+		})
 	}
 	if t.HTTP() {
 		wg.Go(func() { s.plain(all, web) })
 	}
 	wg.Wait()
-	for _, o := range others {
+	for _, o := range servers {
 		if TooSlow(o.Err) {
 			s.gap(o.Addr.String(), o.Err) // not down, just not looked at
 			continue
@@ -497,7 +529,7 @@ func (s *session) greeted(ctx context.Context, h handshake, srv *facts.Server, w
 	st := h.conn.ConnectionState()
 	s.tls.Negotiated, s.tls.NegotiatedCS, s.tls.ALPN = st.Version, st.CipherSuite, st.NegotiatedProtocol
 	s.setVersion(st.Version, facts.Yes)
-	if s.database() {
+	if s.database() || s.glance {
 		s.learn(tlswire.TLS13, tlswire.Reply{Version: st.Version, Suite: st.CipherSuite})
 		if st.Version == tlswire.TLS13 {
 			s.tls.Groups = []uint16{uint16(st.CurveID)}
@@ -644,14 +676,14 @@ func (s *session) first(ctx context.Context) (srv facts.Server, web *facts.Web, 
 	return srv, web, false
 }
 
-// other compares a further address: only its certificate.
-func (s *session) other(ctx context.Context, a netip.Addr) facts.Server {
-	srv := facts.Server{Addr: a}
-	h := s.shake(ctx, a, true)
-	if h.conn != nil {
-		h.conn.Close()
+// other makes contact with a further address: its certificate and its page.
+func (s *session) other(ctx context.Context) facts.Server {
+	srv := facts.Server{Addr: s.addr}
+	start := time.Now()
+	h := s.shake(ctx, s.addr, true)
+	if h.err != nil && h.dialed && strings.Contains(h.err.Error(), "no application protocol") {
+		h = s.shake(ctx, s.addr, false)
 	}
-	srv.Chain = h.chain
 	if h.err != nil && len(h.chain.Certs) == 0 {
 		srv.Down = !h.dialed
 		if srv.Down {
@@ -659,8 +691,48 @@ func (s *session) other(ctx context.Context, a netip.Addr) facts.Server {
 		} else {
 			srv.Err = because(ctx, h.err, tlsError)
 		}
+		return srv
 	}
+	srv.TLS = s.tls
+	if h.conn == nil {
+		srv.Chain, s.tls.ClientCertRequired = h.chain, h.clientCert
+		s.addChain(h.chain)
+		return srv
+	}
+	s.answered(time.Since(start))
+	if s.page {
+		srv.Web = &facts.Web{}
+	}
+	s.greeted(ctx, h, &srv, srv.Web)
 	return srv
+}
+
+// few asks a further address what shows a forgotten server: the old versions
+// and the weak ciphers it accepts. What such a server lacks stays open.
+func (s *session) few(ctx context.Context) {
+	what := i18n.T("TLS versions and ciphers")
+	if s.database() {
+		s.gaps = []facts.Gap{{What: what, Minor: true, Reason: i18n.T(fewer)}}
+		return
+	}
+	rest := s.weakest(ctx, kinds)
+	if len(s.gaps) == 0 {
+		s.oldest(ctx, tlswire.TLS11)
+	}
+	for len(s.gaps) == 0 && len(rest) > 0 {
+		rest = s.weakest(ctx, rest)
+	}
+	if s.drops > 2 && len(s.gaps) == 0 && !s.control(ctx) {
+		s.gap(what, i18n.T("the server stopped answering while it was being checked, so a dropped connection may not have been a refusal"))
+	}
+	if len(s.gaps) > 0 { // one is enough
+		s.gaps = []facts.Gap{{What: what, Reason: s.gaps[0].Reason}}
+		for _, v := range []uint16{tlswire.TLS11, tlswire.TLS10, tlswire.SSL30} {
+			if s.tls.Versions[v] == facts.NotAsked {
+				s.setVersion(v, facts.Unknown)
+			}
+		}
+	}
 }
 
 func (s *session) addChain(c facts.Chain) {

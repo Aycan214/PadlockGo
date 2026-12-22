@@ -27,6 +27,10 @@ const (
 func (s *session) secure(ctx context.Context, web *facts.Web, c *tls.Conn, again bool) {
 	start := "https://" + s.hostPort("https", s.target.Port) + "/"
 	c.SetDeadline(s.until(ctx))
+	if s.glance { // where the page leads was seen at the first address
+		web.Secure = []facts.Hop{s.get(ctx, start, c)}
+		return
+	}
 	web.Secure = s.follow(ctx, start, c)
 	for range 2 {
 		if h := web.Secure[0]; !again || h.Err == "" || h.NotHTTP || ctx.Err() != nil {

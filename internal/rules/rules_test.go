@@ -775,12 +775,6 @@ var examples = map[string]struct{ hit, miss []example }{
 	},
 	"fleet.inconsistent": {
 		hit: []example{
-			{"one server expired", high_, func(w *world) {
-				w.servers(inter.Leaf([]string{host}), inter.Leaf([]string{host}, testpki.Until(now.Add(-testpki.Day), 90)))
-			}},
-			{"one server with another name", high_, func(w *world) {
-				w.servers(inter.Leaf([]string{host}), inter.Leaf([]string{"other.example"}))
-			}},
 			{"one server not renewed", medium_, func(w *world) {
 				w.servers(inter.Leaf([]string{host}), inter.Leaf([]string{host}, testpki.Until(now.Add(12*testpki.Day), 90)))
 			}},
@@ -788,6 +782,9 @@ var examples = map[string]struct{ hit, miss []example }{
 		miss: []example{
 			{"different and healthy", 0, func(w *world) {
 				w.servers(inter.Leaf([]string{host}), inter.Leaf([]string{host}, testpki.Until(now.Add(50*testpki.Day), 90)))
+			}},
+			{"expired, which is a finding of its own", 0, func(w *world) {
+				w.servers(inter.Leaf([]string{host}), inter.Leaf([]string{host}, testpki.Until(now.Add(-testpki.Day), 90)))
 			}},
 			{"RSA and ECDSA", 0, func(w *world) {
 				w.servers(inter.Leaf([]string{host}), inter.LeafKey(testpki.RSA2048, []string{host}, testpki.Until(now.Add(12*testpki.Day), 90)))

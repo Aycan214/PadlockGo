@@ -110,6 +110,12 @@ type Server struct {
 	// Away: it speaks the protocol, but not with this address.
 	Away  bool
 	Chain Chain
+
+	// The rest is only set for the addresses after the one that was examined
+	// in full. TLS holds a few answers (Partial), Web the first page.
+	TLS  *TLS
+	Web  *Web
+	Gaps []Gap
 }
 
 // TLS is what the server offers.

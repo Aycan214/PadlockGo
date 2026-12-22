@@ -194,6 +194,40 @@ func TestIncompleteChain(t *testing.T) {
 	}
 }
 
+// The name has two addresses and only the first one is in order. (Up to
+// 71de369 the report said "ready" with 100 points.)
+func TestSecondAddress(t *testing.T) {
+	own := testpki.Root("Own CA", testpki.P384)
+	for id, chain := range map[string][]*testpki.Pair{
+		"cert.self-signed":       {testpki.SelfSigned([]string{"www.example.com"})},
+		"trust.untrusted":        {own.Leaf([]string{"www.example.com"}), own},
+		"trust.incomplete-chain": {ca.Leaf([]string{"www.example.com"}, func(c *x509.Certificate) { c.IssuingCertificateURL = []string{"http://ca.example/ca.crt"} })},
+	} {
+		n := newInternet(t)
+		n.serve("www.example.com", ca.Leaf([]string{"www.example.com"}), ca)
+		n.serve("second", chain...)
+		n.files["http://ca.example/ca.crt"] = ca.Cert.Raw
+		o := n.options("www.example.com")
+		first, second := netip.MustParseAddr(n.names["www.example.com"]), netip.MustParseAddr(n.names["second"])
+		o.Prober.Lookup = func(context.Context, string) ([]netip.Addr, error) { return []netip.Addr{first, second}, nil }
+		rep := scan(t, o)
+		var got *scanner.Finding
+		for i, f := range rep.Findings {
+			if f.RuleID == id {
+				got = &rep.Findings[i]
+			} else if f.Severity > scanner.SeverityInfo {
+				t.Errorf("%s: also %s %s", id, f.RuleID, f.Evidence)
+			}
+		}
+		if got == nil || got.Severity != scanner.SeverityHigh || got.Subject != second.String() || !strings.Contains(got.Evidence, second.String()) {
+			t.Errorf("%s: %+v", id, got)
+		}
+		if rep.Endpoints[0].Certificate.Issuer != ca.Cert.Subject.String() {
+			t.Errorf("the server is shown with the other certificate: %+v", rep.Endpoints[0].Certificate)
+		}
+	}
+}
+
 func TestRevoked(t *testing.T) {
 	n := newInternet(t)
 	leaf := ca.Leaf([]string{"www.example.com"}, func(c *x509.Certificate) { c.CRLDistributionPoints = []string{"http://ca.example/crl"} })

@@ -47,6 +47,10 @@ type Chain struct {
 type Host struct {
 	*facts.Endpoint
 	Chains []Chain
+	// Others are the further addresses of the name, as far as they answer.
+	// Each is a server of its own with its chains, a few answers about its
+	// settings, and its first page.
+	Others []*Host
 	// Newer is the newest certificate for this name in the public logs.
 	Newer *facts.Issued
 	// WildcardDNS: any name below the domain resolves, so a name that
@@ -150,8 +154,17 @@ func (e *eval) has(id string) bool {
 	return slices.ContainsFunc(e.out, func(f scanner.Finding) bool { return f.RuleID == id })
 }
 
-// host runs all rules for one endpoint.
-func (e *eval) host() {
+// AllChains are the chains of every address of the name.
+func (h *Host) AllChains() []Chain {
+	out := slices.Clone(h.Chains)
+	for _, o := range h.Others {
+		out = append(out, o.Chains...)
+	}
+	return out
+}
+
+// server runs the rules for what one address shows.
+func (e *eval) server() {
 	for i := range e.h.Chains {
 		e.chain(i)
 	}
@@ -163,6 +176,12 @@ func (e *eval) host() {
 	if e.h.File == "" && e.h.Target.HTTP() {
 		e.web()
 	}
+}
+
+// host runs all rules for one endpoint.
+func (e *eval) host() {
+	e.server()
+	e.elsewhere()
 	if e.h.PlainOnly() {
 		f := e.add("protocol.no-starttls", "", i18n.Tf("%s: %s.", e.h.Target.URL(), i18n.T(e.h.Reason)))
 		if e.h.Target.Scheme == "smtp" {

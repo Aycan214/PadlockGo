@@ -12,24 +12,14 @@ import (
 	"github.com/Aycan214/padlockgo/internal/scanner"
 )
 
-// addresses compares the servers behind one name.
+// addresses compares the servers behind one name. A certificate that doesn't
+// work is a finding of its own, see elsewhere.
 func (e *eval) addresses() {
 	if len(e.h.Servers) < 2 {
 		return
 	}
-	// usable says whether a certificate works today; expiry and name are what
-	// goes wrong when one server is missed.
 	usable := func(c *x509.Certificate) bool {
 		return c != nil && e.Now.Before(c.NotAfter) && !e.Now.Before(c.NotBefore) && c.VerifyHostname(e.h.Target.Host) == nil
-	}
-	why := func(c *x509.Certificate) string {
-		switch {
-		case !e.Now.Before(c.NotAfter):
-			return i18n.Tf("expired on %s", day(c.NotAfter))
-		case e.Now.Before(c.NotBefore):
-			return i18n.Tf("valid only from %s", day(c.NotBefore))
-		}
-		return i18n.Tf("for another name: %s", some(c.DNSNames, 2))
 	}
 	var best *x509.Certificate
 	for _, s := range e.h.Servers {
@@ -48,23 +38,22 @@ func (e *eval) addresses() {
 			continue
 		}
 		l := s.Chain.Leaf()
-		if l == nil || best == nil || l.Equal(best) {
-			continue
-		}
-		if !usable(l) {
-			if l.Equal(e.h.Leaf()) {
-				continue // reported as this host's own certificate problem
-			}
-			f := e.add("fleet.inconsistent", addr, i18n.Tf("%s sends a certificate that does not work (%s), other addresses send a good one.", addr, why(l)))
-			f.Severity = high
+		if best == nil || !usable(l) || l.Equal(best) {
 			continue
 		}
 		// A CDN may well use several healthy certificates. Only one that is
 		// about to run out while another was renewed means a missed server.
-		warn, _ := thresholds(l.NotAfter.Sub(l.NotBefore))
+		warn, urgent := thresholds(l.NotAfter.Sub(l.NotBefore))
 		if l.NotAfter.Sub(e.Now) < warn && best.NotAfter.Sub(e.Now) > 2*warn && kind(l) == kind(best) {
 			f := e.add("fleet.inconsistent", addr, i18n.Tf("%s still sends the certificate that expires on %s; another address already has one valid until %s.", addr, day(l.NotAfter), day(best.NotAfter)))
 			f.BreaksOn, f.Clients = l.NotAfter, []string{i18n.T("some visitors")}
+			if l.NotAfter.Sub(e.Now) < urgent {
+				f.Severity = high
+			}
+			// One cause, one finding: the new certificate only has to get there.
+			e.out = slices.DeleteFunc(e.out, func(f scanner.Finding) bool {
+				return (f.RuleID == "renewal.expires-soon" || f.RuleID == "renewal.not-deployed") && f.Subject == addr
+			})
 		}
 	}
 }

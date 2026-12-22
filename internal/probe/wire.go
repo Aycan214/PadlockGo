@@ -102,7 +102,7 @@ func (s *session) control(ctx context.Context) bool {
 // offer asks one question and settles an unclear answer. reason explains
 // Unknown.
 func (s *session) offer(ctx context.Context, h tlswire.Hello) (r tlswire.Reply, state facts.State, reason string) {
-	if int(s.conns.Load()) >= s.MaxConns {
+	if int(s.conns.Load()) >= s.most {
 		return r, facts.Unknown, i18n.T(errSpent.Error())
 	}
 	silent := false
@@ -123,6 +123,11 @@ func (s *session) offer(ctx context.Context, h tlswire.Hello) (r tlswire.Reply, 
 		}
 		switch r.Outcome {
 		case tlswire.Accepted:
+			s.mu.Lock()
+			if s.base == nil {
+				s.base = &h
+			}
+			s.mu.Unlock()
 			return r, facts.Yes, ""
 		case tlswire.Refused, tlswire.NotTLS:
 			return r, facts.No, ""
@@ -425,73 +430,49 @@ var kinds = func() []uint16 {
 	return out
 }()
 
-// sparse gets the versions and one suite of every weak kind out of a server
-// that must see only a few connections. Its questions offer a lot at a time.
-func (s *session) sparse(ctx context.Context) {
+// weakest offers rest, all of them weak, and returns what remains to be asked
+// about: nothing after a clear no.
+func (s *session) weakest(ctx context.Context, rest []uint16) []uint16 {
+	h := s.hello(tlswire.TLS12)
+	h.Suites = rest
+	r, state, reason := s.offer(ctx, h)
+	switch {
+	case state == facts.Unknown:
+		s.gap(i18n.T("weak ciphers"), reason)
+		return nil
+	case state == facts.No:
+		return nil
+	case !slices.Contains(rest, r.Suite):
+		s.gap(i18n.T("weak ciphers"), i18n.T("the server picks ciphers that were not offered"))
+		return nil
+	}
+	s.note(r)
+	s.learn(r.Version, r)
+	return slices.DeleteFunc(slices.Clone(rest), func(id uint16) bool { return weakKind(id) == weakKind(r.Suite) })
+}
+
+// oldest finds the versions from v down, until the server says no: such a
+// hello leaves it every older one as well.
+func (s *session) oldest(ctx context.Context, v uint16) {
 	t := s.tls
-	t.Partial = true
-	skip := func(what string) {
-		s.gaps = append(s.gaps, facts.Gap{What: what, Minor: true, Reason: i18n.T("MySQL and MariaDB count connections without a login, so PadlockGo opened only a few")})
-	}
-	skip(i18n.T("the complete list of ciphers and groups"))
-	unknown := func(v uint16, reason string) {
-		for ; v >= tlswire.SSL30; v-- {
-			if t.Versions[v] == facts.NotAsked {
-				s.setVersion(v, facts.Unknown)
-				if v != tlswire.SSL30 {
-					s.gap(tlswire.VersionName(v), reason)
-				}
-			}
-		}
-	}
-
-	// One hello with everything weak: a clear no answers it all.
-	rest := kinds
-	weak := func() bool { // reports whether the server took one
-		h := s.hello(tlswire.TLS12)
-		h.Suites = rest
-		r, state, reason := s.offer(ctx, h)
-		switch {
-		case state == facts.Unknown:
-			s.gap(i18n.T("weak ciphers"), reason)
-			rest = nil
-		case state == facts.No:
-			rest = nil
-		case !slices.Contains(rest, r.Suite):
-			s.gap(i18n.T("weak ciphers"), i18n.T("the server picks ciphers that were not offered"))
-			rest = nil
-		default:
-			s.note(r)
-			s.learn(r.Version, r)
-			rest = slices.DeleteFunc(slices.Clone(rest), func(id uint16) bool { return weakKind(id) == weakKind(r.Suite) })
-			return true
-		}
-		return false
-	}
-	weak()
-
-	if t.Versions[tlswire.TLS13] == facts.NotAsked { // the first handshake failed
-		r, state, reason := s.offer(ctx, s.hello(tlswire.TLS13))
-		s.setVersion(tlswire.TLS13, state)
-		if state == facts.Yes {
-			s.learn(tlswire.TLS13, r)
-		} else if state == facts.Unknown {
-			s.gap(tlswire.VersionName(tlswire.TLS13), reason)
-		}
-	}
-
-	// The versions, from the newest down, until the server says no.
-	for v := uint16(tlswire.TLS12); v >= tlswire.SSL30; {
+	for v >= tlswire.SSL30 {
 		if st := t.Versions[v]; st == facts.Yes || st == facts.No {
 			v--
 			continue
 		}
-		if v == tlswire.SSL30 && s.left(databaseAim) <= 0 {
+		if v == tlswire.SSL30 && s.database() && s.left(databaseAim) <= 0 {
 			break // no build of these servers has it
 		}
 		r, state, reason := s.offer(ctx, s.hello(v))
 		if state == facts.Unknown {
-			unknown(v, reason)
+			for ; v >= tlswire.SSL30; v-- {
+				if t.Versions[v] == facts.NotAsked {
+					s.setVersion(v, facts.Unknown)
+					if v != tlswire.SSL30 || !s.database() {
+						s.gap(tlswire.VersionName(v), reason)
+					}
+				}
+			}
 			break
 		}
 		if state == facts.No {
@@ -503,7 +484,33 @@ func (s *session) sparse(ctx context.Context) {
 		s.note(r)
 		s.learn(v, r)
 	}
-	for len(rest) > 0 && weak() {
+}
+
+var fewer = i18n.N("MySQL and MariaDB count connections without a login, so PadlockGo opened only a few")
+
+// sparse gets the versions and one suite of every weak kind out of a server
+// that must see only a few connections. Its questions offer a lot at a time.
+func (s *session) sparse(ctx context.Context) {
+	t := s.tls
+	t.Partial = true
+	skip := func(what string) {
+		s.gaps = append(s.gaps, facts.Gap{What: what, Minor: true, Reason: i18n.T(fewer)})
+	}
+	skip(i18n.T("the complete list of ciphers and groups"))
+	rest := s.weakest(ctx, kinds) // a clear no answers it all
+
+	if t.Versions[tlswire.TLS13] == facts.NotAsked { // the first handshake failed
+		r, state, reason := s.offer(ctx, s.hello(tlswire.TLS13))
+		s.setVersion(tlswire.TLS13, state)
+		if state == facts.Yes {
+			s.learn(tlswire.TLS13, r)
+		} else if state == facts.Unknown {
+			s.gap(tlswire.VersionName(tlswire.TLS13), reason)
+		}
+	}
+	s.oldest(ctx, tlswire.TLS12)
+	for len(rest) > 0 {
+		rest = s.weakest(ctx, rest)
 	}
 
 	if t.Versions[tlswire.TLS13] == facts.Yes && t.PostQuantum != facts.Yes && s.left(databaseAim) > 0 {

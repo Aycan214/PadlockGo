@@ -62,7 +62,23 @@ func (r *run) coverage() {
 			}
 			gap(g.What, "unknown", i18n.T(g.Reason), fix, !g.Minor)
 		}
-		for _, ch := range h.Chains {
+		for _, o := range h.Others {
+			at := o.Servers[0].Addr.String()
+			for _, g := range o.Gaps {
+				fix := advice(g.Reason, again)
+				if g.Minor {
+					fix = i18n.T("Nothing to do if this server has the same configuration as the first one; its certificate was checked.")
+				}
+				gap(at+": "+g.What, "unknown", i18n.T(g.Reason), fix, !g.Minor)
+			}
+			if w := o.Web; w != nil && len(w.Secure) > 0 && w.Secure[0].Err != "" && !w.Secure[0].NotHTTP && !o.TLS.ClientCertRequired && r.category(scanner.CategoryHTTPS) {
+				gap(at+": "+i18n.T("website"), "unknown", i18n.T(w.Secure[0].Err), advice(w.Secure[0].Err, again), true)
+			}
+		}
+		for i, ch := range h.AllChains() {
+			if slices.ContainsFunc(h.AllChains()[:i], func(c rules.Chain) bool { return c.Leaf() != nil && c.Leaf().Equal(ch.Leaf()) }) {
+				continue // several addresses, one certificate
+			}
 			if ch.Leaf() == nil {
 				gap(i18n.T("certificate"), "unknown", i18n.Tf("the certificate could not be read: %s", ch.Bad), i18n.T("Check it with openssl s_client -connect and have it reissued if it is damaged."), true)
 				continue
@@ -241,7 +257,7 @@ func (r *run) checks() {
 				failed++
 			}
 		}
-		for _, c := range h.Chains {
+		for _, c := range h.AllChains() {
 			if c.Leaf() != nil {
 				leaves[string(c.Leaf().Raw)] = true
 			}

@@ -330,7 +330,7 @@ func (r *run) fromCertificates(known []facts.Target) []facts.Target {
 	}
 	var out []facts.Target
 	for _, h := range r.hosts {
-		for _, c := range h.Chains {
+		for _, c := range h.AllChains() {
 			if c.Leaf() == nil {
 				continue
 			}
@@ -390,16 +390,17 @@ func (r *run) host(ctx context.Context, t facts.Target) *rules.Host {
 	_, err := netip.ParseAddr(t.Host)
 	public := err != nil && strings.Contains(t.Host, ".") // a name that public DNS may know
 	if h.TLS != nil {
-		for i, c := range h.TLS.Chains {
-			ch := r.chain(ctx, c)
-			if i == 0 && len(h.TLS.SCTs) > 0 && ch.Leaf() != nil && ch.Full.Known() {
-				// A server may also send the timestamps in the handshake.
-				ch.SCTs, _ = ct.Collect(ch.Leaf(), ch.Issuer, h.TLS.SCTs, r.Data.Logs)
-				ch.ChromeCT, ch.AppleCT = ct.Check(ch.Leaf(), ch.SCTs, r.today)
-			}
-			h.Chains = append(h.Chains, ch)
-		}
+		h.Chains = r.all(ctx, h.TLS)
 		h.Newer = rules.Newest(r.issued, t.Host)
+		for _, s := range h.Servers {
+			if s.TLS == nil {
+				continue // the examined address, or no answer
+			}
+			h.Others = append(h.Others, &rules.Host{
+				Endpoint: &facts.Endpoint{Target: t, Status: facts.StatusOK, Addresses: []netip.Addr{s.Addr}, Servers: []facts.Server{s}, TLS: s.TLS, Web: s.Web, Gaps: s.Gaps},
+				Chains:   r.all(ctx, s.TLS),
+			})
+		}
 	}
 	if r.Offline || !public || ctx.Err() != nil {
 		return h
@@ -413,6 +414,21 @@ func (r *run) host(ctx context.Context, t facts.Target) *rules.Host {
 		}
 	}
 	return h
+}
+
+// all examines every chain that one address sent.
+func (r *run) all(ctx context.Context, t *facts.TLS) []rules.Chain {
+	var out []rules.Chain
+	for i, c := range t.Chains {
+		ch := r.chain(ctx, c)
+		if i == 0 && len(t.SCTs) > 0 && ch.Leaf() != nil && ch.Full.Known() {
+			// A server may also send the timestamps in the handshake.
+			ch.SCTs, _ = ct.Collect(ch.Leaf(), ch.Issuer, t.SCTs, r.Data.Logs)
+			ch.ChromeCT, ch.AppleCT = ct.Check(ch.Leaf(), ch.SCTs, r.today)
+		}
+		out = append(out, ch)
+	}
+	return out
 }
 
 func (r *run) caa(ctx context.Context, h *rules.Host) *facts.DNS {

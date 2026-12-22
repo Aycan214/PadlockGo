@@ -359,10 +359,6 @@
     "%s may only issue certificates for certain names, and this one is not among them.": "%s yalnızca belirli adlar için sertifika düzenleyebilir; bu ad onların arasında değil.",
     "%s may not issue certificates for servers.": "%s sunucular için sertifika düzenleyemez.",
     "Install the certificate and the intermediates exactly as the CA delivered them. If that is what the server sends, the CA has to issue the certificate again.": "Sertifikayı ve ara sertifikaları CA'nın verdiği haliyle kurun. Sunucu zaten bunu gönderiyorsa CA'nın sertifikayı yeniden düzenlemesi gerekir.",
-    "%s sends a certificate that does not work (%s), other addresses send a good one.": "%s çalışmayan bir sertifika gönderiyor (%s), diğer adresler iyi olanı gönderiyor.",
-    "expired on %s": "%s tarihinde süresi dolmuş",
-    "valid only from %s": "ancak %s tarihinden itibaren geçerli",
-    "for another name: %s": "başka bir ad için: %s",
     "the server announced an answer that is too long": "sunucu çok uzun bir yanıt bildirdi",
     "this does not look like a server for %s": "bu bir %s sunucusuna benzemiyor",
     "Mail to this server crosses the internet in plain text.": "Bu sunucuya gelen postalar internetten düz metin olarak geçer.",
@@ -442,6 +438,8 @@
     "the maker does not document it": "üreticisi bunu belgelemiyor",
     "it takes no Diffie-Hellman key of this size (%d bits)": "bu boydaki Diffie-Hellman anahtarını kabul etmiyor (%d bit)",
     "the certificate chain is too long for it (%d KB)": "sertifika zinciri onun için çok uzun (%d KB)",
-    "the certificate could not be read": "sertifika okunamadı"
+    "the certificate could not be read": "sertifika okunamadı",
+    "Nothing to do if this server has the same configuration as the first one; its certificate was checked.": "Bu sunucu birincisiyle aynı ayarları kullanıyorsa yapılacak bir şey yok; sertifikasına bakıldı.",
+    "The other addresses of this name already send a certificate that works. Install the same certificate and intermediates here, reload the server, and let the renewal job update every server.": "Bu adın öbür adresleri zaten çalışan bir sertifika gönderiyor. Aynı sertifikayı ve ara sertifikaları buraya da kurun, sunucuyu yeniden yükleyin. Yenileme işi bütün sunucuları güncellesin."
   }
 }

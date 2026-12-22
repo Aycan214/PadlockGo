@@ -6,6 +6,13 @@ First version. The tool was called certgate while it was being written.
 
 - 61 rules for certificates, browser trust, renewal, protocols, ciphers, HTTPS and
   HSTS, DNS and the consistency of several servers.
+- Every address of a name is judged by itself. Before, a further address was only checked
+  for an expired certificate or one for another name; a self-signed certificate, an unknown
+  CA, a missing or expired intermediate, a small key or an old signature there went unnoticed.
+  The same goes for old TLS versions, weak ciphers and a missing HSTS header. A finding that is
+  not true of every address names the ones it is about. This costs two more connections for
+  each further address, and up to ten for one with old settings; names with one address are
+  checked as before.
 - An intermediate certificate that has expired is reported next to an expired server
   certificate too: renewing only the latter would leave the chain broken.
 - A cipher that is broken and has no forward secrecy either is reported for both, the

@@ -66,7 +66,7 @@ var browserSuites = []uint16{
 func (e *eval) noBrowser() bool {
 	t := e.h.TLS
 	known := t.Suites[tlswire.TLS12]
-	return e.h.Web != nil && len(e.h.Gaps) == 0 && len(known) > 0 &&
+	return e.h.Web != nil && !t.Partial && len(e.h.Gaps) == 0 && len(known) > 0 &&
 		t.Versions[tlswire.TLS12] == facts.Yes && t.Versions[tlswire.TLS13] == facts.No &&
 		!slices.ContainsFunc(known, func(id uint16) bool { return slices.Contains(browserSuites, id) })
 }
