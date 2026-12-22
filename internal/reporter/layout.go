@@ -170,6 +170,7 @@ type Server struct {
 	scanner.Endpoint
 	Name     string
 	Versions string
+	Key      string
 	Expires  string
 	Issuer   string
 	Worst    scanner.Severity
@@ -192,19 +193,24 @@ var storeNames = [][2]string{{"chrome", "Chrome"}, {"mozilla", "Firefox"}, {"app
 func Servers(rep *scanner.Report) []Server {
 	var out []Server
 	for _, e := range rep.Endpoints {
-		if e.Certificate == nil {
-			continue
+		s := Server{Endpoint: e, Name: shortURL(e.URL), Versions: versionList(e.Protocols)}
+		if c := e.Certificate; c != nil {
+			s.Key, s.Expires, s.Issuer = c.Key, i18n.Tf("%d day(s)", c.DaysLeft), commonName(c.Issuer)
+			if c.DaysLeft < 0 {
+				s.Expires = i18n.T("expired")
+			}
 		}
-		s := Server{Endpoint: e, Name: shortURL(e.URL), Expires: i18n.Tf("%d day(s)", e.Certificate.DaysLeft), Issuer: commonName(e.Certificate.Issuer)}
-		if e.Certificate.DaysLeft < 0 {
-			s.Expires = i18n.T("expired")
-		}
-		s.Versions = versionList(e.Protocols)
 		for _, f := range rep.Findings {
 			if f.URL == e.URL {
 				s.Issues++
 				s.Worst = max(s.Worst, f.Severity)
 			}
+		}
+		if e.Certificate == nil {
+			if s.Issues == 0 {
+				continue // listed as not checked, or nothing is known about it
+			}
+			s.Versions = i18n.T("no TLS")
 		}
 		for _, n := range storeNames {
 			if t, ok := e.Trust[n[0]]; ok {

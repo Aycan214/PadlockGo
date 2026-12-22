@@ -362,6 +362,7 @@
     "for another name: %s": "başka bir ad için: %s",
     "the server announced an answer that is too long": "sunucu çok uzun bir yanıt bildirdi",
     "this does not look like a server for %s": "bu bir %s sunucusuna benzemiyor",
-    "Mail to this server crosses the internet in plain text.": "Bu sunucuya gelen postalar internetten düz metin olarak geçer."
+    "Mail to this server crosses the internet in plain text.": "Bu sunucuya gelen postalar internetten düz metin olarak geçer.",
+    "no TLS": "TLS yok"
   }
 }

@@ -579,9 +579,9 @@ const htmlTemplate = `<!DOCTYPE html>
   <div class="card">
     <h2>{{t "Servers"}} ({{len .Servers}})</h2>
     {{range .Servers}}
-    <details class="mig"><summary><span class="chev">▸</span> {{if .Issues}}<span class="pill sev-{{.Worst}}">{{.Worst.Label}}</span>{{else}}<span class="ok">✓</span>{{end}} <span class="title">{{.Name}}</span> <span class="rule">{{if .Versions}}{{.Versions}} · {{end}}{{.Certificate.Key}} · {{.Expires}}</span></summary>
+    <details class="mig"><summary><span class="chev">▸</span> {{if .Issues}}<span class="pill sev-{{.Worst}}">{{.Worst.Label}}</span>{{else}}<span class="ok">✓</span>{{end}} <span class="title">{{.Name}}</span> <span class="rule">{{.Versions}}{{if .Certificate}}{{if .Versions}} · {{end}}{{.Key}} · {{.Expires}}{{end}}</span></summary>
       <div class="body"><div class="kv-grid">
-        <div class="kv"><span class="label">{{t "Certificate"}}</span>{{.Certificate.Subject}}<br><span class="muted">{{.Issuer}} · {{.Certificate.NotBefore.Format "2006-01-02"}} – {{.Certificate.NotAfter.Format "2006-01-02"}}</span></div>
+        {{if .Certificate}}<div class="kv"><span class="label">{{t "Certificate"}}</span>{{.Certificate.Subject}}<br><span class="muted">{{.Issuer}} · {{.Certificate.NotBefore.Format "2006-01-02"}} – {{.Certificate.NotAfter.Format "2006-01-02"}}</span></div>{{end}}
         {{if .Stores}}<div class="kv"><span class="label">{{t "Trusted by"}}</span>{{range .Stores}}<div>{{if .Trusted}}<span class="ok">✓</span>{{else}}<span class="err">✗</span>{{end}} {{.Name}}{{if .Until}} {{tf "until %s" .Until}}{{end}}{{if .Reason}} <span class="muted">({{.Reason}})</span>{{end}}</div>{{end}}</div>{{end}}
         {{if .Chain}}<div class="kv"><span class="label">{{t "Chain"}}</span>{{range .Chain}}<div class="mono">{{.}}</div>{{end}}</div>{{end}}
         {{if .Ciphers}}<div class="kv"><span class="label">{{t "Ciphers"}}</span><span class="mono">{{join .Ciphers}}</span></div>{{end}}

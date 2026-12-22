@@ -12,7 +12,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/charmbracelet/lipgloss"
+
 	"github.com/Aycan214/certgate/internal/scanner"
+	"github.com/Aycan214/certgate/internal/theme"
 )
 
 var (
@@ -238,6 +241,31 @@ func TestHTMLRowsNameTheServer(t *testing.T) {
 	for _, s := range row.FindAllString(render(t, "html", r, noGates), -1) {
 		if strings.Contains(s, where(r.Findings[0])) {
 			t.Error("with one server the name in every row is noise")
+		}
+	}
+}
+
+// A server without TLS has no certificate, but it was checked and has a
+// finding: it must not be missing from the list.
+func TestServerWithoutTLSIsListed(t *testing.T) {
+	r := sample()
+	r.Endpoints = append(r.Endpoints,
+		scanner.Endpoint{URL: "smtp://mx.example.com:25", Host: "mx.example.com", Port: 25, Status: "no-tls"},
+		scanner.Endpoint{URL: "https://gone.example.com:443", Host: "gone.example.com", Port: 443, Status: "unreachable"})
+	r.Findings = append(r.Findings, scanner.Finding{RuleID: "protocol.no-starttls", Title: "The service has no encryption", Host: "mx.example.com", URL: "smtp://mx.example.com:25", Severity: scanner.SeverityHigh, Category: scanner.CategoryProtocol, Confidence: scanner.ConfidenceConfirmed})
+	var names []string
+	for _, s := range Servers(r) {
+		names = append(names, s.Name+" "+s.Versions)
+	}
+	list := strings.Join(names, "; ")
+	if !strings.Contains(list, "mx.example.com:25 no TLS") || strings.Contains(list, "gone") {
+		t.Error(list)
+	}
+	var term bytes.Buffer
+	RenderTerminal(&term, theme.New(lipgloss.NewRenderer(&term)), r, noGates, TerminalOptions{Width: 100})
+	for f, out := range map[string]string{"terminal": term.String(), "html": render(t, "html", r, noGates), "markdown": render(t, "markdown", r, noGates)} {
+		if !strings.Contains(out, "no TLS") {
+			t.Errorf("%s does not list it", f)
 		}
 	}
 }

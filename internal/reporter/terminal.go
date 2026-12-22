@@ -159,7 +159,7 @@ func renderServers(w io.Writer, st theme.Styles, rep *scanner.Report, boxW int) 
 	nameW, verW, keyW, expW := 0, 0, 0, 0
 	for _, s := range servers[:min(most, len(servers))] {
 		nameW, verW = max(nameW, lipgloss.Width(s.Name)), max(verW, lipgloss.Width(s.Versions))
-		keyW, expW = max(keyW, lipgloss.Width(s.Certificate.Key)), max(expW, lipgloss.Width(s.Expires))
+		keyW, expW = max(keyW, lipgloss.Width(s.Key)), max(expW, lipgloss.Width(s.Expires))
 	}
 	nameW = min(nameW, max(16, boxW-verW-keyW-expW-32))
 	section(w, st, i18n.T("Servers"))
@@ -177,7 +177,7 @@ func renderServers(w io.Writer, st theme.Styles, rep *scanner.Report, boxW int) 
 			tls = fmt.Sprintf("%-*s  ", verW, s.Versions)
 		}
 		fmt.Fprintf(w, "   %s %s  %s%s  %s  %s\n", mark, st.Text.Render(fmt.Sprintf("%-*s", nameW, Truncate(s.Name, nameW))), st.Muted.Render(tls),
-			st.Muted.Render(fmt.Sprintf("%-*s", keyW, s.Certificate.Key)), st.Text.Render(fmt.Sprintf("%*s", expW, s.Expires)), st.Muted.Render(Truncate(s.Issuer, 24)))
+			st.Muted.Render(fmt.Sprintf("%-*s", keyW, s.Key)), st.Text.Render(fmt.Sprintf("%*s", expW, s.Expires)), st.Muted.Render(Truncate(s.Issuer, 24)))
 	}
 	fmt.Fprintln(w)
 }

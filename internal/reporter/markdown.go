@@ -105,7 +105,7 @@ func RenderMarkdown(rep *scanner.Report, gates scanner.Gates) string {
 	if servers := Servers(rep); len(servers) > 0 {
 		fmt.Fprintf(&b, "<details><summary>%s (%d)</summary>\n\n%s\n| :--- | :--- | :--- | :--- | ---: |\n", i18n.T("Servers"), len(servers), i18n.T("| Server | TLS | Certificate | Issuer | Expires in |"))
 		for _, v := range servers {
-			fmt.Fprintf(&b, "| `%s` | %s | %s | %s | %s |\n", mdCode(v.Name), v.Versions, v.Certificate.Key, mdText(v.Issuer), v.Expires)
+			fmt.Fprintf(&b, "| `%s` | %s | %s | %s | %s |\n", mdCode(v.Name), v.Versions, v.Key, mdText(v.Issuer), v.Expires)
 		}
 		b.WriteString("\n</details>\n\n")
 	}
