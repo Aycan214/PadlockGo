@@ -20,8 +20,8 @@ import (
 	"golang.org/x/crypto/cryptobyte"
 	cbasn1 "golang.org/x/crypto/cryptobyte/asn1"
 
-	"github.com/Aycan214/certgate/internal/data"
-	"github.com/Aycan214/certgate/internal/i18n"
+	"github.com/Aycan214/padlockgo/internal/data"
+	"github.com/Aycan214/padlockgo/internal/i18n"
 )
 
 var oidSCTList = asn1.ObjectIdentifier{1, 3, 6, 1, 4, 1, 11129, 2, 4, 2}

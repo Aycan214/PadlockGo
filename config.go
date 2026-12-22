@@ -9,14 +9,14 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Aycan214/certgate/internal/scanner"
+	"github.com/Aycan214/padlockgo/internal/scanner"
 )
 
 // defaultConfigFiles are read from the working directory when --config is not
 // given.
-var defaultConfigFiles = []string{".certgate.yml", ".certgate.yaml"}
+var defaultConfigFiles = []string{".padlockgo.yml", ".padlockgo.yaml"}
 
-// fileConfig is the content of .certgate.yml. Flags given on the command line
+// fileConfig is the content of .padlockgo.yml. Flags given on the command line
 // win over the file.
 type fileConfig struct {
 	path   string
@@ -59,7 +59,7 @@ func loadConfig(explicit string) (*fileConfig, error) {
 	return nil, nil
 }
 
-// parseConfig reads the small YAML subset certgate's config uses: top-level
+// parseConfig reads the small YAML subset PadlockGo's config uses: top-level
 // `key: value` pairs, lists of scalars (`[a, b]` or `- a` lines) and the
 // `ignore:` list of mappings. Anything else is an error with a line number,
 // so a typo never silently disables a setting.

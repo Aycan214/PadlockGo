@@ -9,7 +9,7 @@ import (
 )
 
 // On macOS and Linux a binary is usually installed with Homebrew or moved to
-// a folder on PATH by hand; certgate install puts it in ~/.local/bin.
+// a folder on PATH by hand; padlockgo install puts it in ~/.local/bin.
 const installSupported = false
 
 func installDir() (string, error) {
@@ -21,7 +21,7 @@ func installDir() (string, error) {
 }
 
 func installBinary(dir string) error {
-	dest, err := copySelf(dir, "certgate")
+	dest, err := copySelf(dir, "padlockgo")
 	if err != nil {
 		return err
 	}
@@ -29,6 +29,6 @@ func installBinary(dir string) error {
 	if !onPath(dir) {
 		fmt.Printf("Add it to your PATH (for example in ~/.zshrc or ~/.bashrc):\n  export PATH=\"%s:$PATH\"\n", dir)
 	}
-	fmt.Println("Then run: certgate path/to/migrations")
+	fmt.Println("Then run: padlockgo example.com")
 	return nil
 }

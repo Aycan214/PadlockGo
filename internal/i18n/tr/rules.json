@@ -18,7 +18,7 @@
     "cert.self-signed": {
       "title": "Sertifika kendinden imzalı",
       "description": "Arkasında hiçbir otorite yok; her istemci uyarır ya da reddeder.",
-      "remediation": "ACME ile ücretsiz bir sertifika alın (örneğin Let's Encrypt). İç sunucular için sertifikayı kendi CA'nızdan verin ve bu CA'yı --ca-file ile certgate'e tanıtın."
+      "remediation": "ACME ile ücretsiz bir sertifika alın (örneğin Let's Encrypt). İç sunucular için sertifikayı kendi CA'nızdan verin ve bu CA'yı --ca-file ile PadlockGo'ya tanıtın."
     },
     "cert.no-san": {
       "title": "Sertifikada hiçbir sunucu adı yok",
@@ -53,7 +53,7 @@
     "trust.untrusted": {
       "title": "Sertifikaya hiçbir tarayıcı güvenmiyor",
       "description": "Zincir Chrome, Firefox, Apple veya Microsoft'un güvendiği bir CA'da bitmiyor ya da yoldaki CA'lardan birinin bu sertifikayı düzenlemeye yetkisi yoktu.",
-      "remediation": "Herkese açık bir CA'dan sertifika alın. Bu, kendi CA'sı olan bir iç sunucuysa o CA'yı --ca-file ile certgate'e tanıtın."
+      "remediation": "Herkese açık bir CA'dan sertifika alın. Bu, kendi CA'sı olan bir iç sunucuysa o CA'yı --ca-file ile PadlockGo'ya tanıtın."
     },
     "trust.browser-rejects": {
       "title": "Bazı tarayıcılar sertifikayı reddediyor",

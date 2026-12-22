@@ -1,5 +1,5 @@
-// Package tui is the interactive interface shown when certgate is started
-// without arguments, for example by double-clicking certgate.exe.
+// Package tui is the interactive interface shown when PadlockGo is started
+// without arguments, for example by double-clicking padlockgo.exe.
 package tui
 
 import (
@@ -13,12 +13,12 @@ import (
 	"github.com/charmbracelet/bubbles/textinput"
 	tea "github.com/charmbracelet/bubbletea"
 
-	"github.com/Aycan214/certgate/internal/analyze"
-	"github.com/Aycan214/certgate/internal/i18n"
-	"github.com/Aycan214/certgate/internal/reporter"
-	"github.com/Aycan214/certgate/internal/scanner"
-	"github.com/Aycan214/certgate/internal/theme"
-	"github.com/Aycan214/certgate/internal/version"
+	"github.com/Aycan214/padlockgo/internal/analyze"
+	"github.com/Aycan214/padlockgo/internal/i18n"
+	"github.com/Aycan214/padlockgo/internal/reporter"
+	"github.com/Aycan214/padlockgo/internal/scanner"
+	"github.com/Aycan214/padlockgo/internal/theme"
+	"github.com/Aycan214/padlockgo/internal/version"
 )
 
 // CheckFunc checks a domain, a server or a certificate file and returns the
@@ -153,7 +153,7 @@ func (f *form) setFocus(i int) tea.Cmd {
 
 func (f form) View() string {
 	var b strings.Builder
-	fmt.Fprintf(&b, "%s  %s\n\n", f.st.Brand.Render("⬡ CERTGATE "+version.String()), f.st.Muted.Render(i18n.T("certificate, TLS and HTTPS check • by Larch Studios")))
+	fmt.Fprintf(&b, "%s  %s\n\n", f.st.Brand.Render("⬡ PadlockGo "+version.String()), f.st.Muted.Render(i18n.T("certificate, TLS and HTTPS check • by Larch Studios")))
 	for _, in := range f.inputs {
 		b.WriteString(in.View() + "\n")
 	}
@@ -200,7 +200,7 @@ func (m after) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 }
 
 func (m *after) save(format string) {
-	name := fmt.Sprintf("certgate-report-%s.%s", time.Now().Format("20060102-150405"), format)
+	name := fmt.Sprintf("padlockgo-report-%s.%s", time.Now().Format("20060102-150405"), format)
 	data, err := reporter.Render(format, m.rep, m.gates)
 	if err == nil {
 		err = reporter.WriteFile(name, data)

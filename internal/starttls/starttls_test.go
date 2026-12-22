@@ -37,7 +37,7 @@ func dialogue(t *testing.T, steps [][2]string) net.Conn {
 }
 
 func TestStart(t *testing.T) {
-	const ehlo = "EHLO certgate.invalid\r\n"
+	const ehlo = "EHLO padlockgo.invalid\r\n"
 	const (
 		features = "<?xml version='1.0'?><stream:stream id='1'><stream:features><starttls xmlns='urn:ietf:params:xml:ns:xmpp-tls'><required/></starttls></stream:features>"
 		starttls = "<starttls xmlns='urn:ietf:params:xml:ns:xmpp-tls'/>"
@@ -67,7 +67,7 @@ func TestStart(t *testing.T) {
 		"postgres":               {"postgres", [][2]string{{"\x00\x00\x00\x08\x04\xd2\x16\x2f", "S"}}, ""},
 		"postgres without":       {"postgres", [][2]string{{"\x00\x00\x00\x08\x04\xd2\x16\x2f", "N"}}, ErrNotOffered.Error()},
 		"not postgres":           {"postgres", [][2]string{{"\x00\x00\x00\x08\x04\xd2\x16\x2f", "H"}}, "not a PostgreSQL server (it answered 'H')"},
-		"lmtp":                   {"lmtp", [][2]string{{"", "220 ready\r\n"}, {"LHLO certgate.invalid\r\n", "250-mx\r\n250 STARTTLS\r\n"}, {"STARTTLS\r\n", "220 go\r\n"}}, ""},
+		"lmtp":                   {"lmtp", [][2]string{{"", "220 ready\r\n"}, {"LHLO padlockgo.invalid\r\n", "250-mx\r\n250 STARTTLS\r\n"}, {"STARTTLS\r\n", "220 go\r\n"}}, ""},
 		"nntp":                   {"nntp", [][2]string{{"", "201 ready\r\n"}, {"STARTTLS\r\n", "382 go\r\n"}}, ""},
 		"nntp without":           {"nntp", [][2]string{{"", "200 ready\r\n"}, {"STARTTLS\r\n", "502 no\r\n"}}, ErrNotOffered.Error()},
 		"sieve":                  {"sieve", [][2]string{{"", "\"IMPLEMENTATION\" \"x\"\r\n\"STARTTLS\"\r\nOK \"ready\"\r\n"}, {"STARTTLS\r\n", "OK \"go\"\r\n"}}, ""},

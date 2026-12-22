@@ -1,4 +1,4 @@
-// Command certgate checks the certificates, TLS settings and HTTPS of a domain
+// Command padlockgo checks the certificates, TLS settings and HTTPS of a domain
 // and tells, before visitors notice, what breaks and when. In CI it is a gate.
 package main
 
@@ -23,19 +23,19 @@ import (
 	"github.com/charmbracelet/lipgloss"
 	"golang.org/x/term"
 
-	"github.com/Aycan214/certgate/internal/analyze"
-	"github.com/Aycan214/certgate/internal/certfile"
-	"github.com/Aycan214/certgate/internal/data"
-	"github.com/Aycan214/certgate/internal/discover"
-	"github.com/Aycan214/certgate/internal/facts"
-	"github.com/Aycan214/certgate/internal/i18n"
-	"github.com/Aycan214/certgate/internal/netguard"
-	"github.com/Aycan214/certgate/internal/reporter"
-	"github.com/Aycan214/certgate/internal/rules"
-	"github.com/Aycan214/certgate/internal/scanner"
-	"github.com/Aycan214/certgate/internal/theme"
-	"github.com/Aycan214/certgate/internal/tui"
-	"github.com/Aycan214/certgate/internal/version"
+	"github.com/Aycan214/padlockgo/internal/analyze"
+	"github.com/Aycan214/padlockgo/internal/certfile"
+	"github.com/Aycan214/padlockgo/internal/data"
+	"github.com/Aycan214/padlockgo/internal/discover"
+	"github.com/Aycan214/padlockgo/internal/facts"
+	"github.com/Aycan214/padlockgo/internal/i18n"
+	"github.com/Aycan214/padlockgo/internal/netguard"
+	"github.com/Aycan214/padlockgo/internal/reporter"
+	"github.com/Aycan214/padlockgo/internal/rules"
+	"github.com/Aycan214/padlockgo/internal/scanner"
+	"github.com/Aycan214/padlockgo/internal/theme"
+	"github.com/Aycan214/padlockgo/internal/tui"
+	"github.com/Aycan214/padlockgo/internal/version"
 )
 
 // Exit codes, the same as vulngo's.
@@ -55,7 +55,7 @@ func main() {
 // .exe where file-mode checks are not.
 func isTerminal(f *os.File) bool { return term.IsTerminal(int(f.Fd())) }
 
-// ownRoots lets certgate's own requests (certificate logs, CAA, OCSP) work in
+// ownRoots lets PadlockGo's own requests (certificate logs, CAA, OCSP) work in
 // a minimal container without a certificate store. Servers are always judged by
 // the browsers' stores, with or without this.
 func ownRoots() {
@@ -74,9 +74,9 @@ func run(args []string) int {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
-	// The output language: CERTGATE_LANG, overridden by --lang (or the config).
-	if err := i18n.SetLang(os.Getenv("CERTGATE_LANG")); err != nil {
-		return fail("CERTGATE_LANG: %v", err)
+	// The output language: PADLOCKGO_LANG, overridden by --lang (or the config).
+	if err := i18n.SetLang(os.Getenv("PADLOCKGO_LANG")); err != nil {
+		return fail("PADLOCKGO_LANG: %v", err)
 	}
 	if len(args) == 0 && isTerminal(os.Stdin) && isTerminal(os.Stdout) {
 		if cfg, err := loadConfig(""); err == nil && cfg == nil {
@@ -124,10 +124,10 @@ func run(args []string) int {
 
 // usages is the help of the commands that have no flags.
 var usages = map[string]string{
-	"rules":    "Usage: certgate rules [ID]\n\nLists the rules, or explains one: certgate rules cert.expired",
-	"discover": "Usage: certgate discover example.com > hosts.txt\n\nPrints the hosts of a domain, one per line, for --hosts-file. It asks the public\ncertificate logs and connects to none of the hosts.",
-	"update":   "Usage: certgate update\n\nDownloads today's root stores of the browsers, the CT logs and the CAA names. Every\nrelease contains them; this command is for the time in between.",
-	"install":  "Usage: certgate install\n\nCopies certgate to a folder of your user and adds that folder to your PATH.",
+	"rules":    "Usage: padlockgo rules [ID]\n\nLists the rules, or explains one: padlockgo rules cert.expired",
+	"discover": "Usage: padlockgo discover example.com > hosts.txt\n\nPrints the hosts of a domain, one per line, for --hosts-file. It asks the public\ncertificate logs and connects to none of the hosts.",
+	"update":   "Usage: padlockgo update\n\nDownloads today's root stores of the browsers, the CT logs and the CAA names. Every\nrelease contains them; this command is for the time in between.",
+	"install":  "Usage: padlockgo install\n\nCopies PadlockGo to a folder of your user and adds that folder to your PATH.",
 }
 
 func checkForTUI(ctx context.Context, target string, progress func(analyze.Step)) (*scanner.Report, error) {
@@ -180,11 +180,11 @@ func isCertFile(raw string) bool {
 }
 
 func runCheck(ctx context.Context, args []string) int {
-	fs := flag.NewFlagSet("certgate", flag.ContinueOnError)
+	fs := flag.NewFlagSet("padlockgo", flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
 	noDiscover := fs.Bool("no-discover", false, "Check only the named hosts; don't look up others in the public certificate logs")
 	forceDiscover := fs.Bool("discover", false, "Look up hosts below any given name, not only below a registered domain")
-	hostsFile := fs.String("hosts-file", "", "File with one host per line to check as well (make one with certgate discover)")
+	hostsFile := fs.String("hosts-file", "", "File with one host per line to check as well (make one with padlockgo discover)")
 	maxHosts := fs.Int("max-hosts", 100, "Check at most this many hosts; more make the result incomplete")
 	strictHosts := fs.Bool("strict-hosts", false, "Hosts that were only found in the logs count as missing too when they don't answer")
 	caFile := fs.String("ca-file", "", "Certificates of your own CA (PEM), for internal servers")
@@ -196,25 +196,25 @@ func runCheck(ctx context.Context, args []string) int {
 	concurrency := fs.Int("concurrency", 8, "Hosts to check at the same time (1-32); each gets two connections at most")
 	offline := fs.Bool("offline", false, "Talk only to the servers: no logs, revocation lists, CAA records or renewal windows")
 	resolver := fs.String("resolver", "", "DNS server for CAA and alias records, e.g. 10.0.0.53 (default: DNS over HTTPS from Cloudflare, then Google, then this machine's DNS server)")
-	lang := fs.String("lang", "", "Report language: en (default) or tr (Turkish); CERTGATE_LANG works too")
-	only := fs.String("only", "", "Comma-separated checks or rule IDs to run (see certgate rules)")
+	lang := fs.String("lang", "", "Report language: en (default) or tr (Turkish); PADLOCKGO_LANG works too")
+	only := fs.String("only", "", "Comma-separated checks or rule IDs to run (see padlockgo rules)")
 	skip := fs.String("skip", "", "Comma-separated checks or rule IDs to skip")
 	failOn := fs.String("fail-on", "", "CI gate: exit 1 if a finding at or above this severity exists (info|low|medium|high|critical)")
 	minSeverity := fs.String("min-severity", "info", "Hide terminal findings below this severity (exported reports keep everything)")
-	baselinePath := fs.String("baseline", "", "Previous certgate JSON report: known findings are marked and don't fail the gate")
+	baselinePath := fs.String("baseline", "", "Previous PadlockGo JSON report: known findings are marked and don't fail the gate")
 	htmlPath := fs.String("html", "", "Write a standalone HTML report to this file")
 	outputFormat := fs.String("output-format", "", "Comma-separated report formats: json,sarif,markdown,junit,html,gitlab (Code Quality),github (annotations, to stdout)")
 	outputFile := fs.String("output-file", "", "File for a single --output-format, or '-' for stdout")
 	outputDir := fs.String("output-dir", reporter.DefaultOutputDir, "Directory for reports when --output-file is not set")
 	badgePath := fs.String("badge", "", "Write an SVG badge (score and verdict) to this file, e.g. for your README")
-	configPath := fs.String("config", "", "Config file (default: .certgate.yml in the current directory, if present)")
+	configPath := fs.String("config", "", "Config file (default: .padlockgo.yml in the current directory, if present)")
 	githubSummary := fs.Bool("github-summary", false, "Append a Markdown summary to $GITHUB_STEP_SUMMARY (automatic when the variable is set)")
 	fs.Bool("no-tui", false, "Accepted for compatibility with vulngo and tensgo; a check never opens the interactive view")
 	showVersion := fs.Bool("version", false, "Print version and exit")
 	fs.BoolVar(showVersion, "v", false, "Print version and exit")
 
-	// Hosts may stand anywhere: certgate example.com --fail-on high, or
-	// certgate --fail-on high example.com.
+	// Hosts may stand anywhere: padlockgo example.com --fail-on high, or
+	// padlockgo --fail-on high example.com.
 	var names []string
 	for rest := args; ; {
 		if err := fs.Parse(rest); err != nil {
@@ -222,7 +222,7 @@ func runCheck(ctx context.Context, args []string) int {
 				printUsage(os.Stdout, fs)
 				return exitOK
 			}
-			return fail("%v (see certgate -h)", err)
+			return fail("%v (see padlockgo -h)", err)
 		}
 		if rest = fs.Args(); len(rest) == 0 {
 			break
@@ -269,7 +269,7 @@ func runCheck(ctx context.Context, args []string) int {
 	}
 	for _, p := range slices.Concat(opts.Only, opts.Skip, ignored) {
 		if !slices.ContainsFunc(analyze.Rules(), func(r scanner.Rule) bool { return analyze.Matches(p, r.ID) }) {
-			return fail("no rule or check is called %q (see certgate rules)", p)
+			return fail("no rule or check is called %q (see padlockgo rules)", p)
 		}
 	}
 	if *at != "" {
@@ -320,7 +320,7 @@ func runCheck(ctx context.Context, args []string) int {
 		return fail("%v", err)
 	}
 	if *keyFile != "" && len(opts.Files) != 1 {
-		return fail("--key needs one certificate file, for example: certgate fullchain.pem --key privkey.pem")
+		return fail("--key needs one certificate file, for example: padlockgo fullchain.pem --key privkey.pem")
 	}
 
 	// When a report goes to stdout, everything for people moves to stderr so
@@ -448,7 +448,7 @@ func collectTargets(opts *analyze.Options, names []string, cfg *fileConfig, host
 		}
 	}
 	if len(opts.Targets)+len(opts.Files) == 0 {
-		return errors.New(i18n.T("name a domain, for example: certgate example.com (see certgate -h)"))
+		return errors.New(i18n.T("name a domain, for example: padlockgo example.com (see padlockgo -h)"))
 	}
 	switch {
 	case len(names) > 0:
@@ -464,7 +464,7 @@ func collectTargets(opts *analyze.Options, names []string, cfg *fileConfig, host
 // runDiscover prints the hosts of a domain, one per line, for --hosts-file.
 func runDiscover(ctx context.Context, args []string) int {
 	if len(args) != 1 || strings.HasPrefix(args[0], "-") {
-		return fail("usage: certgate discover example.com > hosts.txt")
+		return fail("usage: padlockgo discover example.com > hosts.txt")
 	}
 	t, _, err := analyze.ParseTarget(args[0])
 	if err != nil {
@@ -483,7 +483,7 @@ func runDiscover(ctx context.Context, args []string) int {
 		fmt.Fprintln(os.Stderr, line)
 	}
 	if !res.OK() {
-		return fail("no source answered; try again later or set CERTGATE_CERTSPOTTER_TOKEN")
+		return fail("no source answered; try again later or set PADLOCKGO_CERTSPOTTER_TOKEN")
 	}
 	if !slices.Contains(res.Hosts, t.Host) {
 		fmt.Println(t.Host)
@@ -533,7 +533,7 @@ func runUpdate(ctx context.Context) int {
 
 func runRules(args []string) int {
 	if len(args) > 1 {
-		return fail("usage: certgate rules [ID]")
+		return fail("usage: padlockgo rules [ID]")
 	}
 	for _, r := range analyze.Rules() {
 		if len(args) == 1 && args[0] != r.ID && args[0] != string(r.Category) {
@@ -579,28 +579,28 @@ func notice(format string, a ...any) {
 }
 
 func printVersion() {
-	fmt.Printf("certgate %s (by Larch Studios)\n", version.String())
+	fmt.Printf("PadlockGo %s (by Larch Studios)\n", version.String())
 	if b, err := data.Load(); err == nil {
 		fmt.Printf("root stores and CT logs from %s\n", b.BuiltAt.Format("2006-01-02"))
 	}
 }
 
 func printUsage(w io.Writer, fs *flag.FlagSet) {
-	fmt.Fprintf(w, `certgate %s - certificate, TLS and HTTPS gate for your domains (by Larch Studios)
+	fmt.Fprintf(w, `PadlockGo %s - certificate, TLS and HTTPS gate for your domains (by Larch Studios)
 
 Usage:
-  certgate                               interactive mode (also: double-click certgate.exe)
-  certgate example.com                   find the hosts of a domain and check them
-  certgate www.example.com               check one host
-  certgate smtp://mail.example.com       STARTTLS: smtp, imap, pop3, ftp, ldap, xmpp, rdp, postgres, ...
-  certgate fullchain.pem --key key.pem   check a certificate before you install it
-  certgate example.com --fail-on high    CI gate: exit 1 on high/critical findings
-  certgate example.com --at 2027-03-15   what would break by that day?
-  certgate discover example.com          print the hosts of a domain, for --hosts-file
-  certgate rules [ID]                    list the rules, or explain one
-  certgate update                        download current root stores and CT logs
-  certgate install                       add certgate to your command line (user PATH)
-  certgate version
+  padlockgo                               interactive mode (also: double-click padlockgo.exe)
+  padlockgo example.com                   find the hosts of a domain and check them
+  padlockgo www.example.com               check one host
+  padlockgo smtp://mail.example.com       STARTTLS: smtp, imap, pop3, ftp, ldap, xmpp, rdp, postgres, ...
+  padlockgo fullchain.pem --key key.pem   check a certificate before you install it
+  padlockgo example.com --fail-on high    CI gate: exit 1 on high/critical findings
+  padlockgo example.com --at 2027-03-15   what would break by that day?
+  padlockgo discover example.com          print the hosts of a domain, for --hosts-file
+  padlockgo rules [ID]                    list the rules, or explain one
+  padlockgo update                        download current root stores and CT logs
+  padlockgo install                       add PadlockGo to your command line (user PATH)
+  padlockgo version
 
 Exit codes: 0 ok, 1 gate failed, 2 error or nothing could be checked, 130 interrupted.
 

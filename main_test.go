@@ -17,7 +17,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Aycan214/certgate/internal/testpki"
+	"github.com/Aycan214/padlockgo/internal/testpki"
 )
 
 // The command runs with the real clock, so these certificates do too.
@@ -30,8 +30,8 @@ type result struct {
 	out, stderr string
 }
 
-// certgate runs the command in an empty directory.
-func certgate(t *testing.T, args ...string) result {
+// padlockgo runs the command in an empty directory.
+func padlockgo(t *testing.T, args ...string) result {
 	t.Helper()
 	read := func(f **os.File) func() string {
 		old := *f
@@ -81,7 +81,7 @@ func TestExitCodes(t *testing.T) {
 	port, caFile := site(t, ca.Leaf([]string{"localhost"}, fresh(90)), ca, hsts)
 	target := "localhost:" + port
 	base := []string{target, "--offline", "--ca-file", caFile, "--fail-on", "low"}
-	if r := certgate(t, base...); r.code != exitOK || !strings.Contains(r.out, "PASS") {
+	if r := padlockgo(t, base...); r.code != exitOK || !strings.Contains(r.out, "PASS") {
 		t.Errorf("healthy: %+v", r)
 	}
 	for name, tc := range map[string]struct {
@@ -107,18 +107,18 @@ func TestExitCodes(t *testing.T) {
 		"key without file":      {[]string{target, "--key", "x"}, exitError, "--key"},
 		"contradiction":         {[]string{target, "--discover", "--no-discover"}, exitError, "contradict"},
 		"not a baseline":        {[]string{target, "--baseline", caFile}, exitError, "baseline"},
-		"version":               {[]string{"version"}, exitOK, "certgate"},
+		"version":               {[]string{"version"}, exitOK, "PadlockGo"},
 		"help":                  {[]string{"-h"}, exitOK, "Usage"},
 		"rules":                 {[]string{"rules", "trust.p256-ca"}, exitOK, "P-256"},
 		"no such rule":          {[]string{"rules", "x"}, exitError, `no rule "x"`},
-		"rules help":            {[]string{"rules", "--help"}, exitOK, "Usage: certgate rules"},
-		"discover help":         {[]string{"discover", "-h"}, exitOK, "Usage: certgate discover"},
-		"update help":           {[]string{"update", "--help"}, exitOK, "Usage: certgate update"},
+		"rules help":            {[]string{"rules", "--help"}, exitOK, "Usage: padlockgo rules"},
+		"discover help":         {[]string{"discover", "-h"}, exitOK, "Usage: padlockgo discover"},
+		"update help":           {[]string{"update", "--help"}, exitOK, "Usage: padlockgo update"},
 		"update with argument":  {[]string{"update", "now"}, exitError, "takes no arguments"},
-		"install help":          {[]string{"install", "--help"}, exitOK, "Usage: certgate install"},
+		"install help":          {[]string{"install", "--help"}, exitOK, "Usage: padlockgo install"},
 		"discover without name": {[]string{"discover"}, exitError, "usage"},
 	} {
-		if r := certgate(t, tc.args...); r.code != tc.code || !strings.Contains(r.out+r.stderr, tc.says) {
+		if r := padlockgo(t, tc.args...); r.code != tc.code || !strings.Contains(r.out+r.stderr, tc.says) {
 			t.Errorf("%s: exit %d, want %d and %q\n%s%s", name, r.code, tc.code, tc.says, r.out, r.stderr)
 		}
 	}
@@ -128,35 +128,35 @@ func TestBaselineAndIgnore(t *testing.T) {
 	ca := internalCA()
 	port, _ := site(t, ca.Leaf([]string{"localhost"}, fresh(90)), ca, hsts)
 	target := "localhost:" + port
-	if r := certgate(t, target, "--offline", "--output-format", "json", "--output-file", "old.json"); r.code != exitOK {
+	if r := padlockgo(t, target, "--offline", "--output-format", "json", "--output-file", "old.json"); r.code != exitOK {
 		t.Fatalf("%+v", r)
 	}
-	if r := certgate(t, target, "--offline", "--fail-on", "high", "--baseline", "old.json"); r.code != exitOK {
+	if r := padlockgo(t, target, "--offline", "--fail-on", "high", "--baseline", "old.json"); r.code != exitOK {
 		t.Errorf("known findings fail the gate: %+v", r)
 	}
 	write := func(until string) {
 		cfg := "targets:\n  - " + target + "   # the shop\noffline: true\nfail-on: high\nignore:\n  - rule: trust.*\n    reason: internal CA\n    until: " + until + "\n"
-		if err := os.WriteFile(".certgate.yml", []byte(cfg), 0o600); err != nil {
+		if err := os.WriteFile(".padlockgo.yml", []byte(cfg), 0o600); err != nil {
 			t.Fatal(err)
 		}
 	}
 	write("2099-01-01")
-	if r := certgate(t); r.code != exitOK || !strings.Contains(r.out, "ignored") {
+	if r := padlockgo(t); r.code != exitOK || !strings.Contains(r.out, "ignored") {
 		t.Errorf("ignored: %+v", r)
 	}
 	write("2020-01-01")
-	if r := certgate(t); r.code != exitGateFailed || !strings.Contains(r.stderr, "expired on 1 Jan 2020") {
+	if r := padlockgo(t); r.code != exitGateFailed || !strings.Contains(r.stderr, "expired on 1 Jan 2020") {
 		t.Errorf("an ignore entry that ran out: %+v", r)
 	}
 	// The report points at the line where the host is written down.
-	r := certgate(t, "--output-format", "gitlab", "--output-file", "-")
+	r := padlockgo(t, "--output-format", "gitlab", "--output-file", "-")
 	var issues []struct {
 		Location struct {
 			Path  string
 			Lines struct{ Begin int }
 		}
 	}
-	if err := json.Unmarshal([]byte(r.out), &issues); err != nil || len(issues) == 0 || issues[0].Location.Path != ".certgate.yml" || issues[0].Location.Lines.Begin != 2 {
+	if err := json.Unmarshal([]byte(r.out), &issues); err != nil || len(issues) == 0 || issues[0].Location.Path != ".padlockgo.yml" || issues[0].Location.Lines.Begin != 2 {
 		t.Errorf("%v %+v", err, issues)
 	}
 }
@@ -176,7 +176,7 @@ func TestHostileServer(t *testing.T) {
 		w.Header().Set("Location", "http://evil.example/</script><script>alert(1)</script>")
 		w.WriteHeader(302)
 	})
-	r := certgate(t, "localhost:"+port, "--offline", "--output-format", "json,sarif,markdown,junit,html,gitlab,github", "--output-dir", "out", "--badge", "out/badge.svg")
+	r := padlockgo(t, "localhost:"+port, "--offline", "--output-format", "json,sarif,markdown,junit,html,gitlab,github", "--output-dir", "out", "--badge", "out/badge.svg")
 	if r.code != exitOK {
 		t.Fatalf("%+v", r)
 	}
@@ -218,7 +218,7 @@ func TestHostileServer(t *testing.T) {
 func TestStdoutIsClean(t *testing.T) {
 	ca := internalCA()
 	port, caFile := site(t, ca.Leaf([]string{"localhost"}, fresh(90)), ca, hsts)
-	r := certgate(t, "localhost:"+port, "--offline", "--ca-file", caFile, "--output-format", "json", "--output-file", "-")
+	r := padlockgo(t, "localhost:"+port, "--offline", "--ca-file", caFile, "--output-format", "json", "--output-file", "-")
 	var rep struct {
 		Endpoints []struct{ Status string }
 		Coverage  struct{ Checked int }
@@ -238,10 +238,10 @@ func TestCertificateFile(t *testing.T) {
 	os.WriteFile("a.key", a.KeyPEM(), 0o600)
 	os.WriteFile("b.key", b.KeyPEM(), 0o600)
 	args := []string{"a.pem", "--offline", "--ca-file", "ca.pem", "--fail-on", "low", "--key"}
-	if r := certgate(t, append(args, "a.key")...); r.code != exitOK {
+	if r := padlockgo(t, append(args, "a.key")...); r.code != exitOK {
 		t.Errorf("%+v", r)
 	}
-	r := certgate(t, append(args, "b.key")...)
+	r := padlockgo(t, append(args, "b.key")...)
 	secret := strings.Split(string(b.KeyPEM()), "\n")[1]
 	if r.code != exitGateFailed || !strings.Contains(r.out, "cert.key-mismatch") || strings.Contains(r.out+r.stderr, secret[:20]) {
 		t.Errorf("%+v", r)
@@ -252,8 +252,8 @@ func TestStepSummary(t *testing.T) {
 	ca := internalCA()
 	port, _ := site(t, ca.Leaf([]string{"localhost"}, fresh(90)), ca, hsts)
 	t.Setenv("GITHUB_STEP_SUMMARY", filepath.Join(t.TempDir(), "s.md"))
-	certgate(t, "localhost:"+port, "--offline")
-	if b, _ := os.ReadFile(os.Getenv("GITHUB_STEP_SUMMARY")); !bytes.Contains(b, []byte("certgate TLS report")) {
+	padlockgo(t, "localhost:"+port, "--offline")
+	if b, _ := os.ReadFile(os.Getenv("GITHUB_STEP_SUMMARY")); !bytes.Contains(b, []byte("PadlockGo TLS report")) {
 		t.Errorf("%s", b)
 	}
 }

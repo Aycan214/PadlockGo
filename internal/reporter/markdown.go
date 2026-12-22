@@ -5,8 +5,8 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/Aycan214/certgate/internal/i18n"
-	"github.com/Aycan214/certgate/internal/scanner"
+	"github.com/Aycan214/padlockgo/internal/i18n"
+	"github.com/Aycan214/padlockgo/internal/scanner"
 )
 
 var severityEmoji = map[scanner.Severity]string{
@@ -35,7 +35,7 @@ func RenderMarkdown(rep *scanner.Report, gates scanner.Gates) string {
 	case !gates.Enabled():
 		status = "ℹ️ " + i18n.T("REPORT")
 	}
-	fmt.Fprintf(&b, "## %s — %s\n\n", status, i18n.T("certgate TLS report"))
+	fmt.Fprintf(&b, "## %s — %s\n\n", status, i18n.T("PadlockGo TLS report"))
 	fmt.Fprintf(&b, "**%s:** `%s` | %s | %s | `%s`\n\n", i18n.T("Target"), mdCode(rep.Target), ScopeText(rep), DataText(rep), FormatDuration(rep.Duration()))
 	for _, n := range rep.Notes {
 		fmt.Fprintf(&b, "%s\n\n", mdText(n))

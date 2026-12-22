@@ -2,14 +2,14 @@ package reporter
 
 import (
 	"fmt"
-	"github.com/Aycan214/certgate/internal/i18n"
+	"github.com/Aycan214/padlockgo/internal/i18n"
 	"io"
 	"strings"
 
 	"github.com/charmbracelet/lipgloss"
 
-	"github.com/Aycan214/certgate/internal/scanner"
-	"github.com/Aycan214/certgate/internal/theme"
+	"github.com/Aycan214/padlockgo/internal/scanner"
+	"github.com/Aycan214/padlockgo/internal/theme"
 )
 
 // scoreTone buckets a 0-100 score for colouring: good, warn or bad.

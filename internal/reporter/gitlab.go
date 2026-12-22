@@ -3,7 +3,7 @@ package reporter
 import (
 	"encoding/json"
 
-	"github.com/Aycan214/certgate/internal/scanner"
+	"github.com/Aycan214/padlockgo/internal/scanner"
 )
 
 // RenderGitLab writes GitLab's Code Quality format, which merge requests show

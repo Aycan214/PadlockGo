@@ -18,9 +18,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Aycan214/certgate/internal/facts"
-	"github.com/Aycan214/certgate/internal/testpki"
-	"github.com/Aycan214/certgate/internal/tlswire"
+	"github.com/Aycan214/padlockgo/internal/facts"
+	"github.com/Aycan214/padlockgo/internal/testpki"
+	"github.com/Aycan214/padlockgo/internal/tlswire"
 )
 
 const host = "www.example.test"
@@ -73,7 +73,7 @@ func website(t *testing.T, cfg *tls.Config, h http.HandlerFunc, do func(int, net
 }
 
 func prober(addrs ...string) *Prober {
-	p := New(2*time.Second, "certgate-test")
+	p := New(2*time.Second, "padlockgo-test")
 	p.PlainPort = 1
 	p.Lookup = func(context.Context, string) ([]netip.Addr, error) {
 		var out []netip.Addr
@@ -94,7 +94,7 @@ func target(port int) facts.Target {
 func TestHealthyServer(t *testing.T) {
 	cfg := config(host)
 	hsts := func(w http.ResponseWriter, r *http.Request) {
-		if r.UserAgent() != "certgate-test" || r.Method != "GET" {
+		if r.UserAgent() != "padlockgo-test" || r.Method != "GET" {
 			t.Errorf("%s from %q", r.Method, r.UserAgent())
 		}
 		w.Header().Set("Strict-Transport-Security", "max-age=1")
@@ -229,7 +229,7 @@ func TestHangsUpOnOldVersions(t *testing.T) {
 	versions(t, e, tlswire.TLS12, tlswire.TLS13)
 }
 
-// A server that shuts certgate out after some connections must not be
+// A server that shuts PadlockGo out after some connections must not be
 // reported as "supports only what was seen until then".
 func TestShutOut(t *testing.T) {
 	_, port := website(t, config(host), func(http.ResponseWriter, *http.Request) {}, func(n int, c net.Conn) bool {

@@ -3,8 +3,8 @@ package reporter
 import (
 	"strings"
 
-	"github.com/Aycan214/certgate/internal/i18n"
-	"github.com/Aycan214/certgate/internal/scanner"
+	"github.com/Aycan214/padlockgo/internal/i18n"
+	"github.com/Aycan214/padlockgo/internal/scanner"
 )
 
 // Localize translates the report into the output language (--lang): rule

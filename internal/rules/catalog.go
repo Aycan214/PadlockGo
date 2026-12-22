@@ -3,7 +3,7 @@
 // same code as "what is wrong today?".
 package rules
 
-import "github.com/Aycan214/certgate/internal/scanner"
+import "github.com/Aycan214/padlockgo/internal/scanner"
 
 const (
 	critical = scanner.SeverityCritical
@@ -41,7 +41,7 @@ var Catalog = []scanner.Rule{
 		References:  []string{"https://www.rfc-editor.org/rfc/rfc9525"}},
 	{ID: "cert.self-signed", Category: scanner.CategoryCert, Severity: high, Title: "The certificate is self-signed",
 		Description: "No authority vouches for it, so every client warns or refuses.",
-		Remediation: "Get a free certificate through ACME (for example from Let's Encrypt). For an internal server, issue it from your own CA and pass that CA to certgate with --ca-file.",
+		Remediation: "Get a free certificate through ACME (for example from Let's Encrypt). For an internal server, issue it from your own CA and pass that CA to PadlockGo with --ca-file.",
 		References:  []string{rfc5280 + "#section-6"}},
 	{ID: "cert.no-san", Category: scanner.CategoryCert, Severity: high, Title: "The certificate names no host",
 		Description: "It has only a Common Name and no Subject Alternative Name. Browsers have ignored the Common Name since 2017.",
@@ -70,7 +70,7 @@ var Catalog = []scanner.Rule{
 	// Chain & browser trust
 	{ID: "trust.untrusted", Category: scanner.CategoryTrust, Severity: high, Title: "No browser trusts the certificate",
 		Description: "The chain does not end at a CA that Chrome, Firefox, Apple or Microsoft trust, or one of the CAs on the way was not allowed to issue this certificate.",
-		Remediation: "Use a certificate from a public CA. If this is an internal server with its own CA, pass that CA to certgate with --ca-file.",
+		Remediation: "Use a certificate from a public CA. If this is an internal server with its own CA, pass that CA to PadlockGo with --ca-file.",
 		References:  []string{"https://www.ccadb.org/resources"}},
 	{ID: "trust.browser-rejects", Category: scanner.CategoryTrust, Severity: critical, Title: "Some browsers reject the certificate",
 		Description: "The root stores of the browser vendors differ. At least one of them does not accept this chain, so part of the visitors see an error.",

@@ -4,8 +4,8 @@ import (
 	"fmt"
 	"io"
 
-	"github.com/Aycan214/certgate/internal/analyze"
-	"github.com/Aycan214/certgate/internal/i18n"
+	"github.com/Aycan214/padlockgo/internal/analyze"
+	"github.com/Aycan214/padlockgo/internal/i18n"
 )
 
 // ProgressLine shows one changing line while the check runs.

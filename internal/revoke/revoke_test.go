@@ -9,8 +9,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Aycan214/certgate/internal/facts"
-	"github.com/Aycan214/certgate/internal/testpki"
+	"github.com/Aycan214/padlockgo/internal/facts"
+	"github.com/Aycan214/padlockgo/internal/testpki"
 )
 
 var now = testpki.Now

@@ -7,7 +7,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Aycan214/certgate/internal/i18n"
+	"github.com/Aycan214/padlockgo/internal/i18n"
 )
 
 // CheckStatus is the outcome of running one check.
@@ -35,7 +35,7 @@ type CheckResult struct {
 	DurationMs int64       `json:"duration_ms"`
 }
 
-// NotChecked is something certgate wanted to check and could not.
+// NotChecked is something PadlockGo wanted to check and could not.
 type NotChecked struct {
 	Host string `json:"host"`
 	URL  string `json:"url"`
@@ -81,7 +81,7 @@ type Coverage struct {
 type DataInfo struct {
 	BuiltAt time.Time `json:"built_at"`
 	AgeDays int       `json:"age_days"`
-	// Source is "built-in" or "certgate update".
+	// Source is "built-in" or "padlockgo update".
 	Source string `json:"source"`
 }
 
@@ -393,7 +393,7 @@ func (g Gates) Passed() bool {
 	return g.Severity.Passed && !slices.ContainsFunc(g.Limits, func(l Limit) bool { return !l.Passed })
 }
 
-// Suppression accepts a known finding (from .certgate.yml) so it no longer
+// Suppression accepts a known finding (from .padlockgo.yml) so it no longer
 // appears, counts in the score or fails the gate.
 type Suppression struct {
 	// Rule is a rule ID, or a prefix ending in "*" such as "cipher.*".

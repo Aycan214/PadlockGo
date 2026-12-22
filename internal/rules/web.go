@@ -5,10 +5,10 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/Aycan214/certgate/internal/facts"
-	"github.com/Aycan214/certgate/internal/hsts"
-	"github.com/Aycan214/certgate/internal/i18n"
-	"github.com/Aycan214/certgate/internal/scanner"
+	"github.com/Aycan214/padlockgo/internal/facts"
+	"github.com/Aycan214/padlockgo/internal/hsts"
+	"github.com/Aycan214/padlockgo/internal/i18n"
+	"github.com/Aycan214/padlockgo/internal/scanner"
 )
 
 const day180 = 180 * 86400
@@ -127,7 +127,7 @@ func (e *eval) header(first facts.Hop) {
 		}
 		f := e.add("https.hsts-missing", "", i18n.Tf("%s answers with status %d and no Strict-Transport-Security header.", first.URL, first.Status))
 		if first.Status >= 400 {
-			// An error page, or a firewall that turned certgate away, may
+			// An error page, or a firewall that turned PadlockGo away, may
 			// not look like the real site.
 			f.Confidence = scanner.ConfidenceReview
 		}

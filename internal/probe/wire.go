@@ -6,9 +6,9 @@ import (
 	"slices"
 	"time"
 
-	"github.com/Aycan214/certgate/internal/facts"
-	"github.com/Aycan214/certgate/internal/i18n"
-	"github.com/Aycan214/certgate/internal/tlswire"
+	"github.com/Aycan214/padlockgo/internal/facts"
+	"github.com/Aycan214/padlockgo/internal/i18n"
+	"github.com/Aycan214/padlockgo/internal/tlswire"
 )
 
 // commonSuites are the TLS 1.0–1.2 suites that real servers use, weak ones
@@ -74,7 +74,7 @@ func (s *session) control(ctx context.Context) bool {
 // Unknown.
 func (s *session) offer(ctx context.Context, h tlswire.Hello) (r tlswire.Reply, state facts.State, reason string) {
 	if int(s.conns.Load()) >= s.MaxConns {
-		return r, facts.Unknown, i18n.T("certgate stopped after its limit of connections to one server")
+		return r, facts.Unknown, i18n.T("PadlockGo stopped after its limit of connections to one server")
 	}
 	for try := range 2 {
 		if ctx.Err() != nil {

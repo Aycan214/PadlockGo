@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Aycan214/certgate/internal/testpki"
+	"github.com/Aycan214/padlockgo/internal/testpki"
 )
 
 func TestLoad(t *testing.T) {

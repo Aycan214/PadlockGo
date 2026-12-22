@@ -16,21 +16,21 @@ import (
 	"sync"
 	"time"
 
-	"github.com/Aycan214/certgate/internal/ari"
-	"github.com/Aycan214/certgate/internal/certfile"
-	"github.com/Aycan214/certgate/internal/ct"
-	"github.com/Aycan214/certgate/internal/data"
-	"github.com/Aycan214/certgate/internal/discover"
-	"github.com/Aycan214/certgate/internal/dnsq"
-	"github.com/Aycan214/certgate/internal/facts"
-	"github.com/Aycan214/certgate/internal/i18n"
-	"github.com/Aycan214/certgate/internal/netguard"
-	"github.com/Aycan214/certgate/internal/probe"
-	"github.com/Aycan214/certgate/internal/revoke"
-	"github.com/Aycan214/certgate/internal/rules"
-	"github.com/Aycan214/certgate/internal/scanner"
-	"github.com/Aycan214/certgate/internal/trust"
-	"github.com/Aycan214/certgate/internal/version"
+	"github.com/Aycan214/padlockgo/internal/ari"
+	"github.com/Aycan214/padlockgo/internal/certfile"
+	"github.com/Aycan214/padlockgo/internal/ct"
+	"github.com/Aycan214/padlockgo/internal/data"
+	"github.com/Aycan214/padlockgo/internal/discover"
+	"github.com/Aycan214/padlockgo/internal/dnsq"
+	"github.com/Aycan214/padlockgo/internal/facts"
+	"github.com/Aycan214/padlockgo/internal/i18n"
+	"github.com/Aycan214/padlockgo/internal/netguard"
+	"github.com/Aycan214/padlockgo/internal/probe"
+	"github.com/Aycan214/padlockgo/internal/revoke"
+	"github.com/Aycan214/padlockgo/internal/rules"
+	"github.com/Aycan214/padlockgo/internal/scanner"
+	"github.com/Aycan214/padlockgo/internal/trust"
+	"github.com/Aycan214/padlockgo/internal/version"
 )
 
 // foundPort is where hosts that nobody named are checked; tests change it.
@@ -87,7 +87,7 @@ type Step struct {
 }
 
 // UserAgent is sent with every HTTP request.
-func UserAgent() string { return "certgate/" + version.String() }
+func UserAgent() string { return "padlockgo/" + version.String() }
 
 // Rules lists the rule catalog.
 func Rules() []scanner.Rule { return rules.Catalog }
@@ -176,7 +176,7 @@ func Run(ctx context.Context, o Options) (*scanner.Report, error) {
 	r.revoke = &revoke.Checker{Get: revoke.Getter(o.Get)}
 	source := "built-in"
 	if o.Data.FromCache {
-		source = "certgate update"
+		source = "padlockgo update"
 	}
 	r.rep = &scanner.Report{
 		Target: o.Name, StartedAt: start, At: o.At, Rules: slices.Clone(rules.Catalog),
@@ -265,7 +265,7 @@ func (r *run) discover(ctx context.Context) []facts.Target {
 				why = append(why, s.Name+": "+i18n.T(s.Note))
 			}
 			r.gap(scanner.NotChecked{Host: d, URL: "https://" + d, What: i18n.T("finding hosts"), Status: "failed", Reason: strings.Join(why, "; "),
-				Fix: i18n.T("Try again later, set CERTGATE_CERTSPOTTER_TOKEN, or list the hosts in a file and pass it with --hosts-file."), Counts: true})
+				Fix: i18n.T("Try again later, set PADLOCKGO_CERTSPOTTER_TOKEN, or list the hosts in a file and pass it with --hosts-file."), Counts: true})
 		}
 		r.issued = append(r.issued, res.Issued...)
 		r.rep.Coverage.Wildcards = append(r.rep.Coverage.Wildcards, res.Wildcards...)
@@ -279,7 +279,7 @@ func (r *run) discover(ctx context.Context) []facts.Target {
 			found = append(found, facts.Target{Scheme: "https", Host: www, Port: foundPort, Origin: facts.FromGuess})
 		}
 		// If any name resolves, a host from the logs may be long gone.
-		if ok, err := r.DNS.Exists(ctx, "certgate-"+strings.ToLower(rand.Text())[:12]+"."+d); err == nil && ok {
+		if ok, err := r.DNS.Exists(ctx, "padlockgo-"+strings.ToLower(rand.Text())[:12]+"."+d); err == nil && ok {
 			r.wildcard[d] = true
 		}
 	}
@@ -550,7 +550,7 @@ func (r *run) notes() {
 		add(i18n.Tf("Applied for %s, as if nothing was renewed until then.", i18n.Date(r.At)))
 	}
 	if d := r.rep.Data.AgeDays; d > 70 {
-		add(i18n.Tf("The root stores and CT logs are %d days old. Run certgate update for current ones.", d))
+		add(i18n.Tf("The root stores and CT logs are %d days old. Run padlockgo update for current ones.", d))
 	}
 	if r.Offline {
 		add(i18n.T("--offline: revocation, renewal windows, CAA records and missing intermediates were not looked up."))
@@ -572,7 +572,7 @@ func (r *run) notes() {
 		add(i18n.Tf("%d IPv6 address(es) were not checked: this machine has no IPv6 connection.", v6))
 	}
 	if more > 0 {
-		add(i18n.Tf("%d further address(es) were not compared: certgate looks at %d per name.", more, r.Prober.MaxAddrs))
+		add(i18n.Tf("%d further address(es) were not compared: PadlockGo looks at %d per name.", more, r.Prober.MaxAddrs))
 	}
 	if len(r.rep.Coverage.Outside) > 0 {
 		add(i18n.Tf("Other domains on the same certificates, not checked: %s.", listed(r.rep.Coverage.Outside, 5)))

@@ -6,9 +6,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Aycan214/certgate/internal/i18n"
-	"github.com/Aycan214/certgate/internal/scanner"
-	"github.com/Aycan214/certgate/internal/version"
+	"github.com/Aycan214/padlockgo/internal/i18n"
+	"github.com/Aycan214/padlockgo/internal/scanner"
+	"github.com/Aycan214/padlockgo/internal/version"
 )
 
 // SARIF 2.1.0 subset: enough for GitHub code scanning.
@@ -95,7 +95,7 @@ func place(f scanner.Finding) (file string, line int) {
 	if !strings.Contains(f.URL, "://") {
 		return filepath.ToSlash(f.URL), 1 // a certificate file
 	}
-	return ".certgate.yml", 1
+	return ".padlockgo.yml", 1
 }
 
 func sarifLocationOf(f scanner.Finding) sarifLocation {
@@ -167,7 +167,7 @@ func RenderSARIF(rep *scanner.Report) ([]byte, error) {
 			Message:   sarifText{Text: msg},
 			Locations: []sarifLocation{sarifLocationOf(f)},
 			PartialFingerprints: map[string]string{
-				"certgate/v1": f.Fingerprint,
+				"padlockgo/v1": f.Fingerprint,
 			},
 			Properties: props,
 		})
@@ -178,9 +178,9 @@ func RenderSARIF(rep *scanner.Report) ([]byte, error) {
 		Version: "2.1.0",
 		Runs: []sarifRun{{
 			Tool: sarifTool{Driver: sarifDriver{
-				Name:           "certgate",
+				Name:           "PadlockGo",
 				Version:        version.String(),
-				InformationURI: "https://github.com/Aycan214/certgate",
+				InformationURI: "https://github.com/Aycan214/padlockgo",
 				Rules:          rules,
 			}},
 			Results: results,

@@ -9,7 +9,7 @@ import (
 	"unicode"
 )
 
-// Rule describes one kind of issue certgate can report.
+// Rule describes one kind of issue PadlockGo can report.
 type Rule struct {
 	ID          string   `json:"id"`
 	Title       string   `json:"title"`
@@ -65,7 +65,7 @@ const (
 	// ConfidenceLikely: rests on outside data (CT logs, DNS, the CAs' CAA
 	// table); usually real.
 	ConfidenceLikely Confidence = "likely"
-	// ConfidenceReview: certgate could not see the whole picture. It does not
+	// ConfidenceReview: PadlockGo could not see the whole picture. It does not
 	// fail the gate, and an agent must not fix it without a person looking
 	// first.
 	ConfidenceReview Confidence = "review"

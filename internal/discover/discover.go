@@ -18,8 +18,8 @@ import (
 
 	"golang.org/x/net/idna"
 
-	"github.com/Aycan214/certgate/internal/facts"
-	"github.com/Aycan214/certgate/internal/i18n"
+	"github.com/Aycan214/padlockgo/internal/facts"
+	"github.com/Aycan214/padlockgo/internal/i18n"
 )
 
 // Source is one service that was asked.
@@ -62,7 +62,7 @@ type Client struct {
 // New returns a client that reads the token from the environment.
 func New(userAgent string) *Client {
 	return &Client{
-		HTTP: &http.Client{Timeout: 45 * time.Second}, UserAgent: userAgent, Token: os.Getenv("CERTGATE_CERTSPOTTER_TOKEN"),
+		HTTP: &http.Client{Timeout: 45 * time.Second}, UserAgent: userAgent, Token: os.Getenv("PADLOCKGO_CERTSPOTTER_TOKEN"),
 		CrtSh: "https://crt.sh/", CertSpotter: "https://api.certspotter.com/v1/issuances", Pause: 5 * time.Second, Patience: 10 * time.Second,
 	}
 }
@@ -80,7 +80,7 @@ type answer struct {
 	err  error
 }
 
-var freeQuota = i18n.N("the free quota is for personal use and evaluation; set CERTGATE_CERTSPOTTER_TOKEN for regular use")
+var freeQuota = i18n.N("the free quota is for personal use and evaluation; set PADLOCKGO_CERTSPOTTER_TOKEN for regular use")
 
 // Domain asks for domain: Cert Spotter if there is a key for it, else crt.sh.
 // crt.sh is free for everyone and often overloaded, so if it fails or stays

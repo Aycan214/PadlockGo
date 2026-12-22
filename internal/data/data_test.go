@@ -42,7 +42,7 @@ func TestEmbeddedBundle(t *testing.T) {
 	}
 }
 
-// The pool behind certgate's own requests on machines without a store.
+// The pool behind PadlockGo's own requests on machines without a store.
 func TestPool(t *testing.T) {
 	b, err := Embedded()
 	if err != nil {

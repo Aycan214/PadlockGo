@@ -8,13 +8,13 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Aycan214/certgate/internal/facts"
-	"github.com/Aycan214/certgate/internal/tlswire"
+	"github.com/Aycan214/padlockgo/internal/facts"
+	"github.com/Aycan214/padlockgo/internal/tlswire"
 )
 
 // These tests run against real OpenSSL servers, 1.0.2 and 3.5:
 //
-//	sh test/servers/servers.sh up && CERTGATE_DOCKER=1 go test ./internal/probe
+//	sh test/servers/servers.sh up && PADLOCKGO_DOCKER=1 go test ./internal/probe
 func dockerEndpoint(t *testing.T, port int) *facts.Endpoint {
 	t.Helper()
 	return dockerHost(t, "127.0.0.1", port)
@@ -22,11 +22,11 @@ func dockerEndpoint(t *testing.T, port int) *facts.Endpoint {
 
 func dockerHost(t *testing.T, host string, port int) *facts.Endpoint {
 	t.Helper()
-	if os.Getenv("CERTGATE_DOCKER") == "" {
-		t.Skip("set CERTGATE_DOCKER=1 and run test/servers/servers.sh up")
+	if os.Getenv("PADLOCKGO_DOCKER") == "" {
+		t.Skip("set PADLOCKGO_DOCKER=1 and run test/servers/servers.sh up")
 	}
 	t.Parallel()
-	p := New(5*time.Second, "certgate-test")
+	p := New(5*time.Second, "padlockgo-test")
 	p.PlainPort = 1 // nothing there
 	p.Lookup = func(context.Context, string) ([]netip.Addr, error) {
 		return []netip.Addr{netip.MustParseAddr("127.0.0.1")}, nil

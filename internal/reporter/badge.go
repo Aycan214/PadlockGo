@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"html"
 
-	"github.com/Aycan214/certgate/internal/scanner"
+	"github.com/Aycan214/padlockgo/internal/scanner"
 )
 
 // RenderBadge returns a shields.io-style SVG badge with the readiness score,
@@ -26,7 +26,7 @@ func RenderBadge(rep *scanner.Report) []byte {
 	lw, vw := textWidth(label)+20, textWidth(value)+20
 	w := lw + vw
 	return []byte(fmt.Sprintf(`<svg xmlns="http://www.w3.org/2000/svg" width="%d" height="20" role="img" aria-label="%s: %s">
-<title>%s: %s (certgate)</title>
+<title>%s: %s (PadlockGo)</title>
 <linearGradient id="s" x2="0" y2="100%%"><stop offset="0" stop-color="#bbb" stop-opacity=".1"/><stop offset="1" stop-opacity=".1"/></linearGradient>
 <clipPath id="r"><rect width="%d" height="20" rx="3" fill="#fff"/></clipPath>
 <g clip-path="url(#r)"><rect width="%d" height="20" fill="#555"/><rect x="%d" width="%d" height="20" fill="%s"/><rect width="%d" height="20" fill="url(#s)"/></g>

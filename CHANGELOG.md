@@ -2,7 +2,7 @@
 
 ## [v0.1.0] - unreleased
 
-First version.
+First version. The tool was called certgate while it was being written.
 
 - 61 rules for certificates, browser trust, renewal, protocols, ciphers, HTTPS and
   HSTS, DNS and the consistency of several servers.

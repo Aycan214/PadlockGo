@@ -9,9 +9,9 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
 
-	"github.com/Aycan214/certgate/internal/i18n"
-	"github.com/Aycan214/certgate/internal/scanner"
-	"github.com/Aycan214/certgate/internal/theme"
+	"github.com/Aycan214/padlockgo/internal/i18n"
+	"github.com/Aycan214/padlockgo/internal/scanner"
+	"github.com/Aycan214/padlockgo/internal/theme"
 )
 
 func press(t *testing.T, m tea.Model, keys ...string) (tea.Model, bool) {
@@ -63,7 +63,7 @@ func TestAfter(t *testing.T) {
 	ok := after{st: theme.New(nil), width: 80, rep: &scanner.Report{Target: "example.com", StartedAt: now, FinishedAt: now}}
 	m, quit := press(t, ok, "h", "j", "s")
 	files, _ := os.ReadDir(".")
-	if quit || len(files) != 3 || !strings.Contains(m.View(), "Saved certgate-report-") {
+	if quit || len(files) != 3 || !strings.Contains(m.View(), "Saved padlockgo-report-") {
 		t.Errorf("%d files\n%s", len(files), m.View())
 	}
 	if m, quit := press(t, ok, "enter"); !quit || m.(after).quit {

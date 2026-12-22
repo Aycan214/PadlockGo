@@ -19,8 +19,8 @@ import (
 
 	"golang.org/x/net/dns/dnsmessage"
 
-	"github.com/Aycan214/certgate/internal/facts"
-	"github.com/Aycan214/certgate/internal/i18n"
+	"github.com/Aycan214/padlockgo/internal/facts"
+	"github.com/Aycan214/padlockgo/internal/i18n"
 )
 
 const typeCAA dnsmessage.Type = 257

@@ -6,12 +6,12 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Aycan214/certgate/internal/ct"
-	"github.com/Aycan214/certgate/internal/data"
-	"github.com/Aycan214/certgate/internal/facts"
-	"github.com/Aycan214/certgate/internal/i18n"
-	"github.com/Aycan214/certgate/internal/scanner"
-	"github.com/Aycan214/certgate/internal/trust"
+	"github.com/Aycan214/padlockgo/internal/ct"
+	"github.com/Aycan214/padlockgo/internal/data"
+	"github.com/Aycan214/padlockgo/internal/facts"
+	"github.com/Aycan214/padlockgo/internal/i18n"
+	"github.com/Aycan214/padlockgo/internal/scanner"
+	"github.com/Aycan214/padlockgo/internal/trust"
 )
 
 // Chain is a certificate chain with everything that was found out about it.
@@ -39,7 +39,7 @@ type Chain struct {
 	Revocation facts.Revocation
 	Window     facts.Window
 	// CAANames are the names the issuing CA accepts in CAA records, nil if
-	// certgate does not know the CA.
+	// PadlockGo does not know the CA.
 	CAANames []string
 }
 

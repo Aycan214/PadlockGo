@@ -1,6 +1,6 @@
 # Third-party notices
 
-certgate includes the following third-party software, each under its own
+PadlockGo includes the following third-party software, each under its own
 license.
 
 ## Embedded data
@@ -11,7 +11,7 @@ license.
 | List of Certificate Transparency logs | [Google](https://googlechrome.github.io/CertificateTransparency/log_lists.html), [Apple](https://support.apple.com/103214) | published for use by CT clients |
 | Names of cipher suites and groups | [IANA](https://www.iana.org/assignments/tls-parameters/) | public domain (CC0) |
 
-## Go modules compiled into the certgate binary
+## Go modules compiled into the PadlockGo binary
 
 | Module | Version | License |
 |---|---|---|

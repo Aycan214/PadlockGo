@@ -6,18 +6,18 @@ import (
 	"fmt"
 	"slices"
 
-	"github.com/Aycan214/certgate/internal/facts"
-	"github.com/Aycan214/certgate/internal/i18n"
-	"github.com/Aycan214/certgate/internal/rules"
-	"github.com/Aycan214/certgate/internal/scanner"
-	"github.com/Aycan214/certgate/internal/tlswire"
-	"github.com/Aycan214/certgate/internal/trust"
+	"github.com/Aycan214/padlockgo/internal/facts"
+	"github.com/Aycan214/padlockgo/internal/i18n"
+	"github.com/Aycan214/padlockgo/internal/rules"
+	"github.com/Aycan214/padlockgo/internal/scanner"
+	"github.com/Aycan214/padlockgo/internal/tlswire"
+	"github.com/Aycan214/padlockgo/internal/trust"
 )
 
 // coverage writes down what was seen and what was not.
 func (r *run) coverage() {
 	c := &r.rep.Coverage
-	again := i18n.T("Run certgate again. If it stays this way, a firewall probably limits connections from here; allow this machine or raise --timeout.")
+	again := i18n.T("Run PadlockGo again. If it stays this way, a firewall probably limits connections from here; allow this machine or raise --timeout.")
 	for _, h := range r.hosts {
 		t := h.Target
 		c.Connections += h.Connections
@@ -115,9 +115,9 @@ func fixFor(s facts.Status, t facts.Target) string {
 		}
 		return i18n.T("Switch TLS on for this service, or check the port and the protocol.")
 	case facts.StatusFailed:
-		return i18n.T("Check the network connection of this machine and run certgate again.")
+		return i18n.T("Check the network connection of this machine and run PadlockGo again.")
 	}
-	return i18n.T("Check that the server runs and that its firewall lets this machine in. If it is meant to be internal, run certgate inside that network.")
+	return i18n.T("Check that the server runs and that its firewall lets this machine in. If it is meant to be internal, run PadlockGo inside that network.")
 }
 
 func (r *run) endpoint(h *rules.Host) scanner.Endpoint {

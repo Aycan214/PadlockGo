@@ -6,8 +6,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Aycan214/certgate/internal/i18n"
-	"github.com/Aycan214/certgate/internal/scanner"
+	"github.com/Aycan214/padlockgo/internal/i18n"
+	"github.com/Aycan214/padlockgo/internal/scanner"
 )
 
 type junitSuites struct {
@@ -61,14 +61,14 @@ func RenderJUnit(rep *scanner.Report, gates scanner.Gates) ([]byte, error) {
 	}
 
 	suite := junitSuite{
-		Name:      "certgate TLS checks",
+		Name:      "PadlockGo TLS checks",
 		Time:      fmt.Sprintf("%.3f", rep.Duration().Seconds()),
 		Timestamp: rep.StartedAt.UTC().Format(time.RFC3339),
 	}
 	for _, c := range rep.Checks {
 		tc := junitCase{
 			Name:      c.Name,
-			Classname: "certgate." + c.ID,
+			Classname: "padlockgo." + c.ID,
 			Time:      fmt.Sprintf("%.3f", float64(c.DurationMs)/1000),
 		}
 		switch {
@@ -102,10 +102,10 @@ func RenderJUnit(rep *scanner.Report, gates scanner.Gates) ([]byte, error) {
 			name += " (" + m.What + ")"
 		}
 		suite.Errors++
-		suite.Cases = append(suite.Cases, junitCase{Name: name, Classname: "certgate.not-checked", Time: "0.000", Error: &junitProblem{Message: m.Reason, Type: "NotChecked", Body: m.Fix}})
+		suite.Cases = append(suite.Cases, junitCase{Name: name, Classname: "padlockgo.not-checked", Time: "0.000", Error: &junitProblem{Message: m.Reason, Type: "NotChecked", Body: m.Fix}})
 	}
 	for _, l := range gates.Limits {
-		tc := junitCase{Name: "--" + l.Name + " " + l.Limit, Classname: "certgate.gate", Time: "0.000"}
+		tc := junitCase{Name: "--" + l.Name + " " + l.Limit, Classname: "padlockgo.gate", Time: "0.000"}
 		if !l.Passed {
 			suite.Failures++
 			tc.Failure = &junitProblem{Message: i18n.Tf("%s is %s, the limit is %s", l.Name, l.Actual, l.Limit), Type: "GateFailed"}
@@ -115,7 +115,7 @@ func RenderJUnit(rep *scanner.Report, gates scanner.Gates) ([]byte, error) {
 	suite.Tests = len(suite.Cases)
 
 	root := junitSuites{
-		Name: "certgate", Tests: suite.Tests, Failures: suite.Failures, Errors: suite.Errors,
+		Name: "PadlockGo", Tests: suite.Tests, Failures: suite.Failures, Errors: suite.Errors,
 		Time: suite.Time, Suites: []junitSuite{suite},
 	}
 	out, err := xml.MarshalIndent(root, "", "  ")

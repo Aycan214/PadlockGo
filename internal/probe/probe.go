@@ -23,10 +23,10 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/Aycan214/certgate/internal/facts"
-	"github.com/Aycan214/certgate/internal/i18n"
-	"github.com/Aycan214/certgate/internal/starttls"
-	"github.com/Aycan214/certgate/internal/tlswire"
+	"github.com/Aycan214/padlockgo/internal/facts"
+	"github.com/Aycan214/padlockgo/internal/i18n"
+	"github.com/Aycan214/padlockgo/internal/starttls"
+	"github.com/Aycan214/padlockgo/internal/tlswire"
 )
 
 // Prober checks endpoints. The zero value works; New sets the defaults.
@@ -100,7 +100,7 @@ func haveIPv6() bool {
 	return ok && addr.IP.IsGlobalUnicast() && !addr.IP.IsPrivate()
 }
 
-var errSlow = errors.New(i18n.N("the server answers too slowly, so certgate stopped asking"))
+var errSlow = errors.New(i18n.N("the server answers too slowly, so PadlockGo stopped asking"))
 
 // session is the check of one endpoint.
 type session struct {
@@ -231,7 +231,7 @@ func (p *Prober) resolve(ctx context.Context, host string) ([]netip.Addr, error)
 	for i := range addrs {
 		addrs[i] = addrs[i].Unmap()
 	}
-	// IPv4 first: every machine that runs certgate can reach it.
+	// IPv4 first: every machine that runs PadlockGo can reach it.
 	slices.SortStableFunc(addrs, func(a, b netip.Addr) int {
 		if a.Is4() != b.Is4() {
 			if a.Is4() {
@@ -366,7 +366,7 @@ func (s *session) shake(ctx context.Context, addr netip.Addr, alpn bool) handsha
 	h := handshake{dialed: true}
 	cfg := &tls.Config{
 		ServerName: s.sni(),
-		// certgate judges the chain itself, for four root stores and any date.
+		// PadlockGo judges the chain itself, for four root stores and any date.
 		InsecureSkipVerify: true,
 		MinVersion:         tls.VersionTLS10,
 		CipherSuites:       allSuites,

@@ -7,9 +7,9 @@ import (
 
 	"github.com/charmbracelet/lipgloss"
 
-	"github.com/Aycan214/certgate/internal/i18n"
-	"github.com/Aycan214/certgate/internal/scanner"
-	"github.com/Aycan214/certgate/internal/theme"
+	"github.com/Aycan214/padlockgo/internal/i18n"
+	"github.com/Aycan214/padlockgo/internal/scanner"
+	"github.com/Aycan214/padlockgo/internal/theme"
 )
 
 // TerminalOptions controls the human-readable report.
@@ -20,10 +20,10 @@ type TerminalOptions struct {
 }
 
 // Disclaimer is printed under every report.
-const Disclaimer = "certgate looks at certificates, TLS settings and HTTPS from the outside; it does not look for security holes in your application."
+const Disclaimer = "PadlockGo looks at certificates, TLS settings and HTTPS from the outside; it does not look for security holes in your application."
 
 // reviewNote is shown next to findings that need review.
-var reviewNote = i18n.N("certgate could not see the whole picture here. Check it by hand first; don't hand it to an agent to fix blindly.")
+var reviewNote = i18n.N("PadlockGo could not see the whole picture here. Check it by hand first; don't hand it to an agent to fix blindly.")
 
 // RenderTerminal writes the styled report to w.
 func RenderTerminal(w io.Writer, st theme.Styles, rep *scanner.Report, gates scanner.Gates, opts TerminalOptions) {
@@ -39,7 +39,7 @@ func RenderTerminal(w io.Writer, st theme.Styles, rep *scanner.Report, gates sca
 		findingsText += i18n.Tf(" (+%d ignored)", n)
 	}
 	header := strings.Join([]string{
-		st.Brand.Render("CERTGATE") + "  " + st.Title.Render(Truncate(rep.Target, boxW-22)),
+		st.Brand.Render("PadlockGo") + "  " + st.Title.Render(Truncate(rep.Target, boxW-23)),
 		st.Muted.Render(ScopeText(rep)),
 		st.Muted.Render(strings.Join([]string{findingsText, DataText(rep), FormatDuration(rep.Duration())}, " • ")),
 	}, "\n")

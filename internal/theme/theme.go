@@ -6,7 +6,7 @@ package theme
 import (
 	"github.com/charmbracelet/lipgloss"
 
-	"github.com/Aycan214/certgate/internal/scanner"
+	"github.com/Aycan214/padlockgo/internal/scanner"
 )
 
 // Larch Studios palette (same values as tensgo).

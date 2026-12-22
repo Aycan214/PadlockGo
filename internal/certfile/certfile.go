@@ -96,7 +96,7 @@ func publicKey(raw []byte) (crypto.PublicKey, error) {
 			break
 		}
 		if b.Type == "ENCRYPTED PRIVATE KEY" || b.Headers["DEK-Info"] != "" {
-			return nil, errors.New("the private key is protected by a password; certgate can't open it")
+			return nil, errors.New("the private key is protected by a password; PadlockGo can't open it")
 		}
 		if b.Type == "PRIVATE KEY" || b.Type == "RSA PRIVATE KEY" || b.Type == "EC PRIVATE KEY" {
 			der = b.Bytes

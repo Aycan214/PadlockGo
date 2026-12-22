@@ -13,10 +13,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Aycan214/certgate/internal/analyze"
-	"github.com/Aycan214/certgate/internal/i18n"
-	"github.com/Aycan214/certgate/internal/reporter"
-	"github.com/Aycan214/certgate/internal/scanner"
+	"github.com/Aycan214/padlockgo/internal/analyze"
+	"github.com/Aycan214/padlockgo/internal/i18n"
+	"github.com/Aycan214/padlockgo/internal/reporter"
+	"github.com/Aycan214/padlockgo/internal/scanner"
 )
 
 var (

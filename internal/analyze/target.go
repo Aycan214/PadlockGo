@@ -12,10 +12,10 @@ import (
 
 	"golang.org/x/net/publicsuffix"
 
-	"github.com/Aycan214/certgate/internal/discover"
-	"github.com/Aycan214/certgate/internal/facts"
-	"github.com/Aycan214/certgate/internal/i18n"
-	"github.com/Aycan214/certgate/internal/starttls"
+	"github.com/Aycan214/padlockgo/internal/discover"
+	"github.com/Aycan214/padlockgo/internal/facts"
+	"github.com/Aycan214/padlockgo/internal/i18n"
+	"github.com/Aycan214/padlockgo/internal/starttls"
 )
 
 // Schemes are the protocols a target may name.
@@ -23,7 +23,7 @@ var Schemes = []string{"https", "tls", "smtp", "submission", "lmtp", "imap", "po
 
 // noMySQL: a check would lock its own address out, together with every
 // application behind the same address.
-var noMySQL = i18n.N("MySQL and MariaDB block an address after 100 connections without a login (max_connect_errors), so certgate does not connect to them; check the certificate file of the server instead: certgate server-cert.pem")
+var noMySQL = i18n.N("MySQL and MariaDB block an address after 100 connections without a login (max_connect_errors), so PadlockGo does not connect to them; check the certificate file of the server instead: padlockgo server-cert.pem")
 
 // ParseTarget reads what the user typed: example.com, a URL, host:port or
 // smtp://mail.example.com. domain is set when it is a registered domain
@@ -91,7 +91,7 @@ func ParseTarget(raw string) (t facts.Target, domain bool, err error) {
 		return t, false, nil
 	}
 	if strings.HasPrefix(host, "-") {
-		return bad("a host name can't begin with a hyphen (is this a mistyped option? see certgate -h)")
+		return bad("a host name can't begin with a hyphen (is this a mistyped option? see padlockgo -h)")
 	}
 	if strings.HasPrefix(host, "*.") {
 		return bad("give a real host instead of a wildcard")

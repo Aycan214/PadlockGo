@@ -1,4 +1,4 @@
-name: certgate TLS gate
+name: PadlockGo TLS gate
 description: 'Check the certificates, TLS settings and HTTPS of your domains: what is broken, and what will break when.'
 author: Larch Studios
 branding:
@@ -7,7 +7,7 @@ branding:
 
 inputs:
   target:
-    description: 'Domain, host, URL or certificate file; several separated by spaces. A domain is checked with all hosts found in the public certificate logs. Empty uses the targets in .certgate.yml.'
+    description: 'Domain, host, URL or certificate file; several separated by spaces. A domain is checked with all hosts found in the public certificate logs. Empty uses the targets in .padlockgo.yml.'
     default: ""
   hosts-file:
     description: 'File with one host per line to check as well.'
@@ -22,10 +22,10 @@ inputs:
     description: 'Fail the job when a finding at this severity or above exists (critical, high, medium, low, info), or "none".'
     default: high
   args:
-    description: 'Extra certgate arguments, e.g. "--no-discover --skip dns.no-caa". Split on spaces.'
+    description: 'Extra PadlockGo arguments, e.g. "--no-discover --skip dns.no-caa". Split on spaces.'
     default: ""
   version:
-    description: 'certgate release to use, e.g. v0.1.0. Defaults to the version of this action, or the latest release.'
+    description: 'PadlockGo release to use, e.g. v0.1.0. Defaults to the version of this action, or the latest release.'
     default: ""
   comment:
     description: 'Post the result as a pull request comment, updated on every run. Needs `pull-requests: write`.'
@@ -34,7 +34,7 @@ inputs:
     description: 'Send the findings to GitHub code scanning. Needs `security-events: write`.'
     default: "true"
   annotations:
-    description: 'Show the findings in the run and on the line of .certgate.yml that names the host: true, false, or auto (only in private repositories, where code scanning may not be available).'
+    description: 'Show the findings in the run and on the line of .padlockgo.yml that names the host: true, false, or auto (only in private repositories, where code scanning may not be available).'
     default: auto
   certspotter-token:
     description: 'API key for Cert Spotter, which finds the hosts of a domain more reliably than the free crt.sh. Pass it as a secret.'
@@ -43,7 +43,7 @@ inputs:
     description: 'Token for the pull request comment and the release download.'
     default: ${{ github.token }}
   binary:
-    description: 'Path to a certgate binary to use instead of a release (for testing certgate itself).'
+    description: 'Path to a PadlockGo binary to use instead of a release (for testing PadlockGo itself).'
     default: ""
 
 outputs:
@@ -54,16 +54,16 @@ outputs:
     description: 'ready, needs-work, not-ready or incomplete.'
     value: ${{ steps.scan.outputs.verdict }}
   exit-code:
-    description: 'certgate''s exit code (0 ok, 1 a gate failed, 2 error or nothing could be checked).'
+    description: 'PadlockGo''s exit code (0 ok, 1 a gate failed, 2 error or nothing could be checked).'
     value: ${{ steps.scan.outputs.exit-code }}
   report-dir:
-    description: 'Folder with certgate-report.json, .md and .sarif.'
+    description: 'Folder with padlockgo-report.json, .md and .sarif.'
     value: ${{ steps.scan.outputs.report-dir }}
 
 runs:
   using: composite
   steps:
-    - name: Install certgate
+    - name: Install PadlockGo
       shell: bash
       env:
         INPUT_VERSION: ${{ inputs.version }}
@@ -79,7 +79,7 @@ runs:
         INPUT_TARGET: ${{ inputs.target }}
         INPUT_HOSTS_FILE: ${{ inputs.hosts-file }}
         INPUT_MIN_DAYS: ${{ inputs.min-days }}
-        CERTGATE_CERTSPOTTER_TOKEN: ${{ inputs.certspotter-token || env.CERTGATE_CERTSPOTTER_TOKEN }}
+        PADLOCKGO_CERTSPOTTER_TOKEN: ${{ inputs.certspotter-token || env.PADLOCKGO_CERTSPOTTER_TOKEN }}
         INPUT_LANG: ${{ inputs.lang }}
         INPUT_FAIL_ON: ${{ inputs.fail-on }}
         INPUT_ARGS: ${{ inputs.args }}
@@ -102,7 +102,7 @@ runs:
       uses: github/codeql-action/upload-sarif@v4
       with:
         sarif_file: ${{ steps.scan.outputs.sarif }}
-        category: certgate
+        category: padlockgo
 
     - name: Gate
       shell: bash

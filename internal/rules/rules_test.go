@@ -10,12 +10,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Aycan214/certgate/internal/data"
-	"github.com/Aycan214/certgate/internal/facts"
-	"github.com/Aycan214/certgate/internal/scanner"
-	"github.com/Aycan214/certgate/internal/testpki"
-	"github.com/Aycan214/certgate/internal/tlswire"
-	"github.com/Aycan214/certgate/internal/trust"
+	"github.com/Aycan214/padlockgo/internal/data"
+	"github.com/Aycan214/padlockgo/internal/facts"
+	"github.com/Aycan214/padlockgo/internal/scanner"
+	"github.com/Aycan214/padlockgo/internal/testpki"
+	"github.com/Aycan214/padlockgo/internal/tlswire"
+	"github.com/Aycan214/padlockgo/internal/trust"
 )
 
 var (

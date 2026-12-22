@@ -7,11 +7,11 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/Aycan214/certgate/internal/scanner"
+	"github.com/Aycan214/padlockgo/internal/scanner"
 )
 
 // DefaultOutputDir is where reports go when --output-file is not set.
-const DefaultOutputDir = "certgate-reports"
+const DefaultOutputDir = "padlockgo-reports"
 
 var supportedFormats = []string{"json", "sarif", "markdown", "junit", "html", "gitlab", "github"}
 
@@ -48,17 +48,17 @@ func ParseFormats(raw string) ([]string, error) {
 func DefaultFilename(format string) string {
 	switch format {
 	case "json":
-		return "certgate-report.json"
+		return "padlockgo-report.json"
 	case "sarif":
-		return "certgate-report.sarif"
+		return "padlockgo-report.sarif"
 	case "markdown":
-		return "certgate-report.md"
+		return "padlockgo-report.md"
 	case "junit":
-		return "certgate-junit.xml"
+		return "padlockgo-junit.xml"
 	case "gitlab":
-		return "certgate-codequality.json"
+		return "padlockgo-codequality.json"
 	default:
-		return "certgate-report.html"
+		return "padlockgo-report.html"
 	}
 }
 

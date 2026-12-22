@@ -2,12 +2,12 @@
 docs/
 
 # Compiled binaries and reports
-/certgate
+/padlockgo
 *.exe
-certgate-report*.html
-certgate-report*.json
-certgate-report*.sarif
-certgate-reports/
+padlockgo-report*.html
+padlockgo-report*.json
+padlockgo-report*.sarif
+padlockgo-reports/
 dist/
 coverage.out
 

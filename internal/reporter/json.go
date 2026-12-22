@@ -8,8 +8,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Aycan214/certgate/internal/scanner"
-	"github.com/Aycan214/certgate/internal/version"
+	"github.com/Aycan214/padlockgo/internal/scanner"
+	"github.com/Aycan214/padlockgo/internal/version"
 )
 
 // SchemaVersion versions the JSON report format. The top-level fields and
@@ -80,7 +80,7 @@ func RenderJSON(rep *scanner.Report, gates scanner.Gates) ([]byte, error) {
 	coverage.NotChecked, coverage.Sources = list(coverage.NotChecked), list(coverage.Sources)
 	return encodeJSON(jsonReport{
 		SchemaVersion: SchemaVersion,
-		Tool:          jsonTool{Name: "certgate", Version: version.String()},
+		Tool:          jsonTool{Name: "padlockgo", Version: version.String()},
 		Target:        rep.Target,
 		StartedAt:     rep.StartedAt.UTC().Format(time.RFC3339),
 		FinishedAt:    rep.FinishedAt.UTC().Format(time.RFC3339),
@@ -134,8 +134,8 @@ func LoadBaseline(path string) (map[string]bool, error) {
 	if err := json.Unmarshal(raw, &doc); err != nil {
 		return nil, fmt.Errorf("parse baseline %q: %w", path, err)
 	}
-	if doc.Tool.Name != "certgate" || doc.SchemaVersion == "" {
-		return nil, fmt.Errorf("baseline %q is not a certgate JSON report (generate one with --output-format json)", path)
+	if doc.Tool.Name != "padlockgo" || doc.SchemaVersion == "" {
+		return nil, fmt.Errorf("baseline %q is not a PadlockGo JSON report (generate one with --output-format json)", path)
 	}
 	known := make(map[string]bool, len(doc.Findings))
 	for _, f := range doc.Findings {

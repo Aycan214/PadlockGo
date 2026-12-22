@@ -1,4 +1,4 @@
-module github.com/Aycan214/certgate
+module github.com/Aycan214/padlockgo
 
 go 1.27.5
 

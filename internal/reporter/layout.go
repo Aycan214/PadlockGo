@@ -11,8 +11,8 @@ import (
 
 	"golang.org/x/term"
 
-	"github.com/Aycan214/certgate/internal/i18n"
-	"github.com/Aycan214/certgate/internal/scanner"
+	"github.com/Aycan214/padlockgo/internal/i18n"
+	"github.com/Aycan214/padlockgo/internal/scanner"
 )
 
 const defaultTermWidth = 80
@@ -333,7 +333,7 @@ func AcceptedWhy(a scanner.Accepted) string {
 	if reason == "" {
 		reason = i18n.T("no reason given")
 	}
-	return reason + " (.certgate.yml)"
+	return reason + " (.padlockgo.yml)"
 }
 
 // UnavailableGroup is a set of checks that could not run for the same reason.

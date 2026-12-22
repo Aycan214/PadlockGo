@@ -16,7 +16,7 @@ import (
 
 	"golang.org/x/net/dns/dnsmessage"
 
-	"github.com/Aycan214/certgate/internal/facts"
+	"github.com/Aycan214/padlockgo/internal/facts"
 )
 
 func caaData(flags byte, tag, value string) []byte {

@@ -2,7 +2,7 @@ package scanner
 
 import (
 	"fmt"
-	"github.com/Aycan214/certgate/internal/i18n"
+	"github.com/Aycan214/padlockgo/internal/i18n"
 	"strings"
 )
 

@@ -60,25 +60,25 @@ jobs:
 
       - name: Test
         env:
-          CERTGATE_DOCKER: "1"
+          PADLOCKGO_DOCKER: "1"
         run: go test -race -count=1 ./...
 
       - name: govulncheck
         run: go run golang.org/x/vuln/cmd/govulncheck@latest ./...
 
       - name: Build
-        run: go build -o certgate .
+        run: go build -o padlockgo .
 
       # End-to-end against the servers from above: an old one fails the gate,
       # and a port where nothing answers is an error instead of a pass.
       - name: Smoke test
         run: |
           set +e
-          ./certgate tls://localhost:4001 --offline --fail-on high --output-format json,sarif --output-dir smoke
+          ./padlockgo tls://localhost:4001 --offline --fail-on high --output-format json,sarif --output-dir smoke
           test $? -eq 1 || exit 1
-          jq -e '[.findings[].rule_id] | index("protocol.sslv3") and index("cipher.broken") and index("cipher.weak-dh")' smoke/certgate-report.json || exit 1
-          jq -e '.runs[0].results | length > 0' smoke/certgate-report.sarif || exit 1
-          ./certgate localhost:1 --offline
+          jq -e '[.findings[].rule_id] | index("protocol.sslv3") and index("cipher.broken") and index("cipher.weak-dh")' smoke/padlockgo-report.json || exit 1
+          jq -e '.runs[0].results | length > 0' smoke/padlockgo-report.sarif || exit 1
+          ./padlockgo localhost:1 --offline
           test $? -eq 2 || exit 1
 
       - name: Fuzz the parsers
@@ -98,7 +98,7 @@ jobs:
           go-version: stable
           check-latest: true
 
-      - run: go build -o "$RUNNER_TEMP/certgate-test" .
+      - run: go build -o "$RUNNER_TEMP/padlockgo-test" .
 
       - run: sh test/servers/servers.sh up
 
@@ -108,7 +108,7 @@ jobs:
           target: tls://localhost:4001 tls://localhost:5001
           args: --offline
           fail-on: none
-          binary: ${{ runner.temp }}/certgate-test
+          binary: ${{ runner.temp }}/padlockgo-test
           comment: "false"
           upload-sarif: "false"
 
@@ -120,4 +120,4 @@ jobs:
         run: |
           test "$CODE" = 0
           test "$VERDICT" = needs-work
-          test -s "$DIR/certgate-report.md"
+          test -s "$DIR/padlockgo-report.md"

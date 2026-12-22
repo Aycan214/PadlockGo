@@ -10,8 +10,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Aycan214/certgate/internal/facts"
-	"github.com/Aycan214/certgate/internal/netguard"
+	"github.com/Aycan214/padlockgo/internal/facts"
+	"github.com/Aycan214/padlockgo/internal/netguard"
 )
 
 // The example of RFC 9773, section 4.1.

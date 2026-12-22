@@ -12,11 +12,11 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Aycan214/certgate/internal/data"
-	"github.com/Aycan214/certgate/internal/facts"
-	"github.com/Aycan214/certgate/internal/i18n"
-	"github.com/Aycan214/certgate/internal/scanner"
-	"github.com/Aycan214/certgate/internal/trust"
+	"github.com/Aycan214/padlockgo/internal/data"
+	"github.com/Aycan214/padlockgo/internal/facts"
+	"github.com/Aycan214/padlockgo/internal/i18n"
+	"github.com/Aycan214/padlockgo/internal/scanner"
+	"github.com/Aycan214/padlockgo/internal/trust"
 )
 
 // KeyName is "ECDSA P-256" or "RSA 2048".
@@ -452,7 +452,7 @@ func (e *eval) ct(c *Chain, sub string) {
 	}
 	if stale {
 		f.Confidence = scanner.ConfidenceReview
-		f.Evidence += " " + i18n.Tf("The built-in log list is from %s; run certgate update and check again.", day(e.Data.LogListAt))
+		f.Evidence += " " + i18n.Tf("The built-in log list is from %s; run padlockgo update and check again.", day(e.Data.LogListAt))
 	}
 }
 

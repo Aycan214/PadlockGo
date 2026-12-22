@@ -14,9 +14,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Aycan214/certgate/internal/certfile"
-	"github.com/Aycan214/certgate/internal/data"
-	"github.com/Aycan214/certgate/internal/testpki"
+	"github.com/Aycan214/padlockgo/internal/certfile"
+	"github.com/Aycan214/padlockgo/internal/data"
+	"github.com/Aycan214/padlockgo/internal/testpki"
 )
 
 var now = testpki.Now

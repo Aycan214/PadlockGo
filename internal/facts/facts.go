@@ -1,4 +1,4 @@
-// Package facts holds what certgate observed, without any judgement. The
+// Package facts holds what PadlockGo observed, without any judgement. The
 // probe fills it, the rules read it, so every rule can be tested without a
 // network and for any date.
 package facts
@@ -26,7 +26,7 @@ const (
 
 func (s State) String() string { return [...]string{"not asked", "yes", "no", "unknown"}[s] }
 
-// Origin says how certgate got to know a host.
+// Origin says how PadlockGo got to know a host.
 type Origin string
 
 const (

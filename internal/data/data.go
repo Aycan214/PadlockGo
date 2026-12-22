@@ -1,7 +1,7 @@
-// Package data holds what certgate knows about the outside world: the root
+// Package data holds what PadlockGo knows about the outside world: the root
 // stores of the four browser vendors, the Certificate Transparency logs and
 // which CAA name belongs to which CA. A copy is built in, so a CI job needs no
-// download; "certgate update" stores a newer one in the user's cache folder.
+// download; "padlockgo update" stores a newer one in the user's cache folder.
 package data
 
 import (
@@ -96,7 +96,7 @@ type Bundle struct {
 	CAA     map[string][]string `json:"caa"`
 	Sources []string            `json:"sources"`
 
-	// FromCache is set for a bundle that "certgate update" downloaded.
+	// FromCache is set for a bundle that "padlockgo update" downloaded.
 	FromCache bool `json:"-"`
 }
 
@@ -141,7 +141,7 @@ func CachePath() (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return filepath.Join(dir, "certgate", "bundle.json.gz"), nil
+	return filepath.Join(dir, "padlockgo", "bundle.json.gz"), nil
 }
 
 // Load returns the newer of the built-in and the downloaded bundle.
@@ -243,7 +243,7 @@ func (b *Bundle) Encode() ([]byte, error) {
 	return buf.Bytes(), nil
 }
 
-// Pool holds the roots that a store trusts today without conditions. certgate
+// Pool holds the roots that a store trusts today without conditions. PadlockGo
 // uses it for its own requests on machines without a certificate store, such as
 // a minimal container.
 func (b *Bundle) Pool(s Store) *x509.CertPool {

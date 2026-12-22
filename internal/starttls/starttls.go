@@ -9,7 +9,7 @@ import (
 	"net"
 	"strings"
 
-	"github.com/Aycan214/certgate/internal/i18n"
+	"github.com/Aycan214/padlockgo/internal/i18n"
 )
 
 // Ports are the usual ports per scheme.
@@ -42,9 +42,9 @@ func Start(conn net.Conn, scheme, host string) error {
 		if _, err := c.reply("220"); err != nil {
 			return err
 		}
-		hello := "EHLO certgate.invalid"
+		hello := "EHLO padlockgo.invalid"
 		if scheme == "lmtp" {
-			hello = "LHLO certgate.invalid"
+			hello = "LHLO padlockgo.invalid"
 		}
 		lines, err := c.ask(hello, "250")
 		if err != nil {

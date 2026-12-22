@@ -15,7 +15,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/Aycan214/certgate/internal/data"
+	"github.com/Aycan214/padlockgo/internal/data"
 )
 
 // Now is the day all tests live on.

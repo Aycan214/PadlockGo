@@ -7,9 +7,9 @@ import (
 	"html/template"
 	"strings"
 
-	"github.com/Aycan214/certgate/internal/i18n"
-	"github.com/Aycan214/certgate/internal/scanner"
-	"github.com/Aycan214/certgate/internal/version"
+	"github.com/Aycan214/padlockgo/internal/i18n"
+	"github.com/Aycan214/padlockgo/internal/scanner"
+	"github.com/Aycan214/padlockgo/internal/version"
 )
 
 // html/template escapes everything taken from a server, so a hostile
@@ -320,7 +320,7 @@ const htmlTemplate = `<!DOCTYPE html>
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'sha256-{{.ScriptHash}}'">
 <meta name="robots" content="noindex, nofollow">
-<title>{{t "certgate TLS report"}}</title>
+<title>{{t "PadlockGo TLS report"}}</title>
 <style>
   :root { --bg:#0B0D0C; --surface:#131614; --surface2:#1A1E1B; --border:#2A2E2B; --text:#ECEAE6; --muted:#8A8F94;
           --brand:#DE8B4B; --green:#6B8E7A; --amber:#C89B54; --red:#C85A48; }
@@ -422,8 +422,8 @@ const htmlTemplate = `<!DOCTYPE html>
 <body>
 <div class="container">
   <div class="card">
-    <span class="brand">CERTGATE</span><span class="target">{{.Target}}</span>
-    <div class="meta">{{t "Generated"}} {{.GeneratedAt}} • {{t "Duration"}} {{.Duration}} • {{.Scope}} • {{.DataAge}} • certgate {{.Version}}</div>
+    <span class="brand">PadlockGo</span><span class="target">{{.Target}}</span>
+    <div class="meta">{{t "Generated"}} {{.GeneratedAt}} • {{t "Duration"}} {{.Duration}} • {{.Scope}} • {{.DataAge}} • PadlockGo {{.Version}}</div>
     {{if .Sources}}<div class="meta">{{.Sources}}</div>{{end}}
     {{range .Notes}}<div class="meta">{{.}}</div>{{end}}
   </div>

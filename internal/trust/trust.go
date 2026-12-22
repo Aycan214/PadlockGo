@@ -14,7 +14,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Aycan214/certgate/internal/data"
+	"github.com/Aycan214/padlockgo/internal/data"
 )
 
 // Why a store does not accept a chain.

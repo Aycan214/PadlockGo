@@ -6,8 +6,8 @@ set -euo pipefail
 pr=$(jq -r '.pull_request.number // empty' "$GITHUB_EVENT_PATH")
 [ -n "$pr" ] || exit 0 # not a pull request event
 
-marker='<!-- certgate-report -->'
-body="$RUNNER_TEMP/certgate-comment.md"
+marker='<!-- padlockgo-report -->'
+body="$RUNNER_TEMP/padlockgo-comment.md"
 limit=60000 # GitHub allows 65536 characters per comment
 {
   echo "$marker"

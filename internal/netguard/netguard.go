@@ -1,4 +1,4 @@
-// Package netguard keeps certgate from being used to reach inside a network.
+// Package netguard keeps PadlockGo from being used to reach inside a network.
 // Certificates and redirects name addresses to fetch, and whoever controls the
 // certificate controls those, so such requests only go to public addresses.
 package netguard
@@ -15,11 +15,11 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/Aycan214/certgate/internal/i18n"
+	"github.com/Aycan214/padlockgo/internal/i18n"
 )
 
 // ErrPrivate is returned for an address that is not on the public internet.
-var ErrPrivate = errors.New(i18n.N("the address is not on the public internet, so certgate does not fetch it"))
+var ErrPrivate = errors.New(i18n.N("the address is not on the public internet, so PadlockGo does not fetch it"))
 
 var reserved = func() []netip.Prefix {
 	var out []netip.Prefix
@@ -90,7 +90,7 @@ func NewFetcher(timeout time.Duration, userAgent string) *Fetcher {
 
 func allowed(u *url.URL) error {
 	if u.Scheme != "http" && u.Scheme != "https" {
-		return fmt.Errorf(i18n.T("certgate does not fetch %s addresses"), u.Scheme)
+		return fmt.Errorf(i18n.T("PadlockGo does not fetch %s addresses"), u.Scheme)
 	}
 	return nil
 }

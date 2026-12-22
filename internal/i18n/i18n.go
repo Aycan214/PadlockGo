@@ -1,4 +1,4 @@
-// Package i18n translates certgate's reports. English is the source language:
+// Package i18n translates PadlockGo's reports. English is the source language:
 // every text is written in English in the code, and a catalog maps it to
 // another language. A text without a translation stays English.
 //

@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-# Puts the certgate release binary for this runner on the PATH, after checking
+# Puts the PadlockGo release binary for this runner on the PATH, after checking
 # it against the release's checksums.txt.
 set -euo pipefail
 
-dir="$RUNNER_TEMP/certgate-bin"
+dir="$RUNNER_TEMP/padlockgo-bin"
 mkdir -p "$dir"
-exe=certgate
-[ "${RUNNER_OS:-}" = Windows ] && exe=certgate.exe
+exe=padlockgo
+[ "${RUNNER_OS:-}" = Windows ] && exe=padlockgo.exe
 
 if [ -n "${INPUT_BINARY:-}" ]; then
   cp "$INPUT_BINARY" "$dir/$exe"
@@ -16,23 +16,23 @@ else
     version="$ACTION_REF"
   fi
   if [ -z "$version" ] || [ "$version" = latest ]; then
-    version=$(gh release view --repo Aycan214/certgate --json tagName --jq .tagName)
+    version=$(gh release view --repo Aycan214/padlockgo --json tagName --jq .tagName)
   fi
   case "${RUNNER_OS:-Linux}" in
     Linux) os=linux ;;
     macOS) os=darwin ;;
     Windows) os=windows ;;
-    *) echo "::error::certgate has no build for $RUNNER_OS"; exit 1 ;;
+    *) echo "::error::PadlockGo has no build for $RUNNER_OS"; exit 1 ;;
   esac
   case "${RUNNER_ARCH:-X64}" in
     X64) arch=amd64 ;;
     ARM64) arch=arm64 ;;
-    *) echo "::error::certgate has no build for $RUNNER_ARCH"; exit 1 ;;
+    *) echo "::error::PadlockGo has no build for $RUNNER_ARCH"; exit 1 ;;
   esac
   ext=tar.gz
   [ "$os" = windows ] && ext=zip
-  file="certgate_${version#v}_${os}_${arch}.$ext"
-  base="https://github.com/Aycan214/certgate/releases/download/$version"
+  file="padlockgo_${version#v}_${os}_${arch}.$ext"
+  base="https://github.com/Aycan214/padlockgo/releases/download/$version"
   tmp=$(mktemp -d)
   curl -fsSL --retry 3 -o "$tmp/$file" "$base/$file"
   curl -fsSL --retry 3 -o "$tmp/checksums.txt" "$base/checksums.txt"

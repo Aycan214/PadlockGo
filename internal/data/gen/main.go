@@ -9,8 +9,8 @@ import (
 	"path/filepath"
 	"time"
 
-	"github.com/Aycan214/certgate/internal/data"
-	"github.com/Aycan214/certgate/internal/netguard"
+	"github.com/Aycan214/padlockgo/internal/data"
+	"github.com/Aycan214/padlockgo/internal/netguard"
 )
 
 func main() {
@@ -21,7 +21,7 @@ func main() {
 }
 
 func run() error {
-	f := netguard.NewFetcher(2*time.Minute, "certgate-gen")
+	f := netguard.NewFetcher(2*time.Minute, "padlockgo-gen")
 	get := func(ctx context.Context, _, url string) ([]byte, error) {
 		b, _, err := f.Get(ctx, url, 32<<20)
 		return b, err

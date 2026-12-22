@@ -5,14 +5,14 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Aycan214/certgate/internal/facts"
-	"github.com/Aycan214/certgate/internal/i18n"
-	"github.com/Aycan214/certgate/internal/scanner"
+	"github.com/Aycan214/padlockgo/internal/facts"
+	"github.com/Aycan214/padlockgo/internal/i18n"
+	"github.com/Aycan214/padlockgo/internal/scanner"
 )
 
 const oneDay = 24 * time.Hour
 
-// thresholds are how little time may be left before certgate speaks up. They
+// thresholds are how little time may be left before PadlockGo speaks up. They
 // follow the lifetime: a 6-day certificate with 2 days left is normal, a
 // 200-day one is not. Clients renew with a third of the lifetime left, so a
 // healthy setup never reaches them.

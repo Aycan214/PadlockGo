@@ -1,6 +1,6 @@
 version: 2
 
-project_name: certgate
+project_name: padlockgo
 
 # No `go mod tidy` here: a release must build exactly what was committed.
 before:
@@ -8,9 +8,9 @@ before:
     - go test ./...
 
 builds:
-  - id: certgate
+  - id: padlockgo
     main: .
-    binary: certgate
+    binary: padlockgo
     env:
       - CGO_ENABLED=0
     goos:
@@ -23,10 +23,10 @@ builds:
     flags:
       - -trimpath
     ldflags:
-      - -s -w -X github.com/Aycan214/certgate/internal/version.Version={{.Tag}}
+      - -s -w -X github.com/Aycan214/padlockgo/internal/version.Version={{.Tag}}
 
 archives:
-  - id: certgate-archive
+  - id: padlockgo-archive
     formats:
       - tar.gz
     format_overrides:
@@ -40,9 +40,9 @@ archives:
       - CHANGELOG.md
       - THIRD_PARTY_NOTICES.md
   # The bare executables as well, under names without the version, so
-  # https://github.com/Aycan214/certgate/releases/latest/download/certgate_windows_amd64.exe
+  # https://github.com/Aycan214/padlockgo/releases/latest/download/padlockgo_windows_amd64.exe
   # always fetches the newest one: download, double-click, done.
-  - id: certgate-binary
+  - id: padlockgo-binary
     formats:
       - binary
     name_template: "{{ .ProjectName }}_{{ .Os }}_{{ .Arch }}"
@@ -55,27 +55,27 @@ checksum:
 # (changelog.disable would skip that file too and leave the notes empty.)
 
 homebrew_casks:
-  - name: certgate
+  - name: padlockgo
     ids:
-      - certgate-archive
+      - padlockgo-archive
     binaries:
-      - certgate
+      - padlockgo
     skip_upload: "{{ if not .Env.HOMEBREW_TAP_GITHUB_TOKEN }}true{{ end }}"
     repository:
       owner: Aycan214
       name: homebrew-tap
       token: "{{ .Env.HOMEBREW_TAP_GITHUB_TOKEN }}"
-    homepage: https://github.com/Aycan214/certgate
+    homepage: https://github.com/Aycan214/padlockgo
     description: "Checks the certificates, TLS settings and HTTPS of your domains and tells what will break, and when, before visitors notice"
 
 scoops:
-  - name: certgate
+  - name: padlockgo
     ids:
-      - certgate-archive
+      - padlockgo-archive
     skip_upload: "{{ if not .Env.HOMEBREW_TAP_GITHUB_TOKEN }}true{{ end }}"
     repository:
       owner: Aycan214
       name: scoop-bucket
       token: "{{ .Env.HOMEBREW_TAP_GITHUB_TOKEN }}"
-    homepage: https://github.com/Aycan214/certgate
+    homepage: https://github.com/Aycan214/padlockgo
     description: "Checks the certificates, TLS settings and HTTPS of your domains and tells what will break, and when, before visitors notice"

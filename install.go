@@ -8,8 +8,8 @@ import (
 	"strings"
 )
 
-// Someone who downloads certgate.exe and double-clicks it should be able to
-// type `certgate` in any terminal afterwards: `certgate install` copies the
+// Someone who downloads padlockgo.exe and double-clicks it should be able to
+// type `padlockgo` in any terminal afterwards: `padlockgo install` copies the
 // binary to a per-user folder and puts that folder on the user's PATH (no
 // administrator rights). Double-clicking offers it once.
 
@@ -48,7 +48,7 @@ func copySelf(dir, name string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	// Write next to the destination and rename, so a certgate that is running
+	// Write next to the destination and rename, so a PadlockGo that is running
 	// from there (an older version) doesn't block the update halfway.
 	tmp := dest + ".new"
 	if err := os.WriteFile(tmp, data, 0o755); err != nil {
@@ -56,7 +56,7 @@ func copySelf(dir, name string) (string, error) {
 	}
 	if err := os.Rename(tmp, dest); err != nil {
 		os.Remove(tmp)
-		return "", fmt.Errorf("could not replace %s (close any running certgate and try again): %w", dest, err)
+		return "", fmt.Errorf("could not replace %s (close any running PadlockGo and try again): %w", dest, err)
 	}
 	return dest, nil
 }
@@ -71,7 +71,7 @@ func onPath(dir string) bool {
 	return false
 }
 
-// offerInstall asks a double-clicked certgate, once, to add itself to the
+// offerInstall asks a double-clicked PadlockGo, once, to add itself to the
 // command line.
 func offerInstall() {
 	dir, err := installDir()
@@ -80,12 +80,12 @@ func offerInstall() {
 	}
 	marker := ""
 	if cfg, err := os.UserConfigDir(); err == nil {
-		marker = filepath.Join(cfg, "certgate", "install-offered")
+		marker = filepath.Join(cfg, "padlockgo", "install-offered")
 		if _, err := os.Stat(marker); err == nil {
 			return
 		}
 	}
-	fmt.Print("Add certgate to the command line, so `certgate example.com` works in any terminal?\n" +
+	fmt.Print("Add PadlockGo to the command line, so `padlockgo example.com` works in any terminal?\n" +
 		"(copies it to " + dir + " and adds that folder to your user PATH; no admin rights) [Y/n] ")
 	answer, _ := bufio.NewReader(os.Stdin).ReadString('\n')
 	switch strings.ToLower(strings.TrimSpace(answer)) {
@@ -94,7 +94,7 @@ func offerInstall() {
 			fmt.Fprintf(os.Stderr, "Could not install: %v\n", err)
 		}
 	default:
-		fmt.Println("Skipped. Run `certgate install` any time to do it later.")
+		fmt.Println("Skipped. Run `padlockgo install` any time to do it later.")
 	}
 	if marker != "" {
 		_ = os.MkdirAll(filepath.Dir(marker), 0o755)

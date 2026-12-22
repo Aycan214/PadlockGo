@@ -22,14 +22,14 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Aycan214/certgate/internal/certfile"
-	"github.com/Aycan214/certgate/internal/discover"
-	"github.com/Aycan214/certgate/internal/facts"
-	"github.com/Aycan214/certgate/internal/i18n"
-	"github.com/Aycan214/certgate/internal/probe"
-	"github.com/Aycan214/certgate/internal/rules"
-	"github.com/Aycan214/certgate/internal/scanner"
-	"github.com/Aycan214/certgate/internal/testpki"
+	"github.com/Aycan214/padlockgo/internal/certfile"
+	"github.com/Aycan214/padlockgo/internal/discover"
+	"github.com/Aycan214/padlockgo/internal/facts"
+	"github.com/Aycan214/padlockgo/internal/i18n"
+	"github.com/Aycan214/padlockgo/internal/probe"
+	"github.com/Aycan214/padlockgo/internal/rules"
+	"github.com/Aycan214/padlockgo/internal/scanner"
+	"github.com/Aycan214/padlockgo/internal/testpki"
 )
 
 var (
@@ -301,7 +301,7 @@ func TestWhyThePageIsMissing(t *testing.T) {
 		check  scanner.CheckStatus
 	}{
 		{facts.Hop{Err: "handshake failure", OldTLS: true}, "Fix the findings", true, scanner.StatusSkipped},
-		{facts.Hop{Err: "no HTTP answer in time", NoConn: true}, "Run certgate again", true, scanner.StatusSkipped},
+		{facts.Hop{Err: "no HTTP answer in time", NoConn: true}, "Run PadlockGo again", true, scanner.StatusSkipped},
 		{facts.Hop{Err: "the answer is not HTTP", NotHTTP: true}, "If this is not a website", false, scanner.StatusNotApplicable},
 	} {
 		r := &run{Options: &Options{}, rep: &scanner.Report{}}

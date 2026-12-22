@@ -1,7 +1,7 @@
 name: Data
 
 # Root stores and CT logs change every few weeks. This rebuilds the bundle that
-# is compiled into certgate and opens a pull request when it differs.
+# is compiled into PadlockGo and opens a pull request when it differs.
 on:
   schedule:
     - cron: "17 5 * * 1"

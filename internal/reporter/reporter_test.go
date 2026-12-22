@@ -14,8 +14,8 @@ import (
 
 	"github.com/charmbracelet/lipgloss"
 
-	"github.com/Aycan214/certgate/internal/scanner"
-	"github.com/Aycan214/certgate/internal/theme"
+	"github.com/Aycan214/padlockgo/internal/scanner"
+	"github.com/Aycan214/padlockgo/internal/theme"
 )
 
 var (

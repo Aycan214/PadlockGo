@@ -15,17 +15,17 @@ import (
 
 const installSupported = true
 
-// installDir is %LOCALAPPDATA%\Programs\certgate, where per-user programs live.
+// installDir is %LOCALAPPDATA%\Programs\padlockgo, where per-user programs live.
 func installDir() (string, error) {
 	base := os.Getenv("LOCALAPPDATA")
 	if base == "" {
 		return "", fmt.Errorf("LOCALAPPDATA is not set")
 	}
-	return filepath.Join(base, "Programs", "certgate"), nil
+	return filepath.Join(base, "Programs", "padlockgo"), nil
 }
 
 func installBinary(dir string) error {
-	dest, err := copySelf(dir, "certgate.exe")
+	dest, err := copySelf(dir, "padlockgo.exe")
 	if err != nil {
 		return err
 	}
@@ -39,8 +39,7 @@ func installBinary(dir string) error {
 	} else {
 		fmt.Println("It was already on your PATH. In any terminal, run:")
 	}
-	fmt.Println("  certgate path/to/migrations")
-	fmt.Println("  certgate C:\\path\\to\\your-project")
+	fmt.Println("  padlockgo example.com")
 	return nil
 }
 
