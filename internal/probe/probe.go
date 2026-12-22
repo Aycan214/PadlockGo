@@ -31,6 +31,9 @@ import (
 type Prober struct {
 	Timeout   time.Duration
 	UserAgent string
+	// Budget is the time for the questions to one endpoint. A server that
+	// lets every connection wait must not hold up the whole run.
+	Budget time.Duration
 	// PerHost is how many connections to one endpoint are open at a time.
 	PerHost int
 	// MaxConns ends the questions to an endpoint that accepts everything.
@@ -48,7 +51,7 @@ type Prober struct {
 // New returns a Prober with the default limits.
 func New(timeout time.Duration, userAgent string) *Prober {
 	return &Prober{
-		Timeout: timeout, UserAgent: userAgent, PerHost: 2, MaxConns: 150, MaxAddrs: 8, PlainPort: 80,
+		Timeout: timeout, Budget: 6 * timeout, UserAgent: userAgent, PerHost: 2, MaxConns: 150, MaxAddrs: 8, PlainPort: 80,
 		Lookup: func(ctx context.Context, host string) ([]netip.Addr, error) {
 			return net.DefaultResolver.LookupNetIP(ctx, "ip", host)
 		},
@@ -66,6 +69,8 @@ func haveIPv6() bool {
 	addr, ok := c.LocalAddr().(*net.UDPAddr)
 	return ok && addr.IP.IsGlobalUnicast() && !addr.IP.IsPrivate()
 }
+
+var errSlow = errors.New("the server answers too slowly, so certgate stopped asking")
 
 // session is the check of one endpoint.
 type session struct {
@@ -141,9 +146,15 @@ func (p *Prober) Endpoint(ctx context.Context, t facts.Target) *facts.Endpoint {
 	e.TLS = s.tls
 	e.Web = web
 
+	budget := p.Budget
+	if budget <= 0 {
+		budget = 6 * p.Timeout
+	}
+	limited, cancel := context.WithTimeoutCause(ctx, budget, errSlow)
+	defer cancel()
 	var wg sync.WaitGroup
-	wg.Go(func() { s.modern(ctx) })
-	wg.Go(func() { s.legacy(ctx) })
+	wg.Go(func() { s.modern(limited) })
+	wg.Go(func() { s.legacy(limited) })
 	wg.Wait()
 	if s.drops > 0 && ctx.Err() == nil && !s.control(ctx) {
 		s.gap("TLS versions and ciphers", "the server stopped answering while it was being checked, so a dropped connection may not have been a refusal")
@@ -237,6 +248,15 @@ type plainTextError struct{ err error }
 func (e plainTextError) Error() string { return e.err.Error() }
 func (e plainTextError) Unwrap() error { return e.err }
 
+// until is when a step has to end.
+func (s *session) until(ctx context.Context) time.Time {
+	t := time.Now().Add(s.Timeout)
+	if d, ok := ctx.Deadline(); ok && d.Before(t) {
+		return d
+	}
+	return t
+}
+
 // dial connects to addr and runs STARTTLS if the protocol needs it.
 func (s *session) dial(ctx context.Context, addr netip.Addr, port int, plain bool) (net.Conn, error) {
 	select {
@@ -252,7 +272,7 @@ func (s *session) dial(ctx context.Context, addr netip.Addr, port int, plain boo
 		return nil, err
 	}
 	c := &conn{Conn: raw, free: func() { <-s.slots }}
-	c.SetDeadline(time.Now().Add(s.Timeout))
+	c.SetDeadline(s.until(ctx))
 	if !plain && starttls.Needed(s.target.Scheme) {
 		if err := starttls.Start(c, s.target.Scheme); err != nil {
 			c.Close()

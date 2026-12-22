@@ -2,6 +2,7 @@ package probe
 
 import (
 	"context"
+	"errors"
 	"slices"
 	"time"
 
@@ -52,7 +53,7 @@ func (s *session) ask(ctx context.Context, h tlswire.Hello) (tlswire.Reply, erro
 		return tlswire.Reply{}, err
 	}
 	defer c.Close()
-	return tlswire.Ask(c, h, time.Now().Add(s.Timeout))
+	return tlswire.Ask(c, h, s.until(ctx))
 }
 
 // control repeats a hello that worked before. If the server still accepts it,
@@ -76,7 +77,7 @@ func (s *session) offer(ctx context.Context, h tlswire.Hello) (r tlswire.Reply, 
 	}
 	for try := range 2 {
 		if ctx.Err() != nil {
-			return r, facts.Unknown, "the run was interrupted"
+			break
 		}
 		if try > 0 {
 			select { // give a rate limit time to pass
@@ -107,6 +108,12 @@ func (s *session) offer(ctx context.Context, h tlswire.Hello) (r tlswire.Reply, 
 			return r, facts.No, ""
 		}
 		reason = "the server stopped answering while it was being checked"
+	}
+	switch {
+	case errors.Is(context.Cause(ctx), errSlow):
+		reason = errSlow.Error()
+	case ctx.Err() != nil:
+		reason = "the run was interrupted"
 	}
 	return r, facts.Unknown, reason
 }

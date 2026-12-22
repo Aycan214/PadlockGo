@@ -1,0 +1,25 @@
+[
+  {
+    "id": "p256-ca-2027",
+    "rule": "trust.p256-ca",
+    "date": "2027-03-15T00:00:00Z",
+    "condition": "ca-key-p256",
+    "stores": ["chrome", "mozilla", "apple", "microsoft"],
+    "clients": ["Chrome", "Edge", "Firefox", "Safari"],
+    "sources": [
+      "https://groups.google.com/a/ccadb.org/g/public/c/E4M_IG6VT_o",
+      "https://blogs.windows.com/msedgedev/2026/12/04/post-quantum-certificate-changes-coming-to-microsoft-edge/",
+      "https://github.com/apple/apple-root-program/blob/main/policy.md"
+    ]
+  },
+  {
+    "id": "p256-root-windows-2027",
+    "rule": "trust.p256-ca",
+    "date": "2027-02-23T00:00:00Z",
+    "condition": "root-key-p256",
+    "stores": ["microsoft"],
+    "clients": ["Windows"],
+    "sources": ["https://www.sectigo.com/qcheck"],
+    "secondary": true
+  }
+]
