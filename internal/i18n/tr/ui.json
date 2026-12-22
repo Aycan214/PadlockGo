@@ -28,6 +28,7 @@
     "%q is not a directive": "%q geçerli bir yönerge değil",
     "%s accepts %s only for certain domains": "%s, %s kökünü yalnızca belirli alan adları için kabul ediyor",
     "%s accepts certificates of %s only if they were issued by %s": "%s, %s sertifikalarını yalnızca en geç %s tarihinde düzenlenmişse kabul ediyor",
+    "%s accepts only certificates of %s that were issued by %s. This one was, the next one will not be.": "%s, %s kökünden yalnızca %s tarihine kadar düzenlenmiş sertifikaları kabul ediyor. Bu sertifika o tarihten önce düzenlenmiş, bir sonraki öyle olmayacak.",
     "%s accepts new certificates of %s only until %s; this one will be renewed around %s.": "%s, %s kökünün yeni sertifikalarını yalnızca %s tarihine kadar kabul ediyor; bu sertifika %s dolaylarında yenilenecek.",
     "%s answers with status %d and no Strict-Transport-Security header.": "%s, %d durum koduyla ve Strict-Transport-Security başlığı olmadan yanıt veriyor.",
     "%s appears twice": "%s iki kez geçiyor",

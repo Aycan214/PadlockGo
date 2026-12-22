@@ -342,6 +342,9 @@ var examples = map[string]struct{ hit, miss []example }{
 		hit: []example{{"renewal after the last day", low_, func(w *world) {
 			w.bundle.Roots[0].Stores[data.Chrome] = data.Entry{IssuedUntil: now.Add(10 * testpki.Day)}
 			w.leaf()
+		}}, {"the last day has passed since", low_, func(w *world) { // www.python.org, December 2026
+			w.bundle.Roots[0].Stores[data.Chrome] = data.Entry{IssuedUntil: now.Add(-3 * testpki.Day)}
+			w.send(root.Leaf([]string{host}, testpki.Valid(now.Add(-60*testpki.Day), 90)))
 		}}},
 		miss: []example{{"far away", 0, func(w *world) {
 			w.bundle.Roots[0].Stores[data.Chrome] = data.Entry{IssuedUntil: now.Add(100 * testpki.Day)}

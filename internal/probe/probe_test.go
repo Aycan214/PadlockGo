@@ -340,6 +340,39 @@ func TestWrongPortForFirstAddress(t *testing.T) {
 	}
 }
 
+// A firewall that stops answering after a number of connections must not make
+// the other addresses look dead (seen on a public site), and neither must one
+// lost packet.
+func TestOtherAddressesComeFirst(t *testing.T) {
+	_, port := website(t, config(host), func(http.ResponseWriter, *http.Request) {}, nil)
+	silent := &net.OpError{Op: "dial", Err: os.ErrDeadlineExceeded}
+	for name, tc := range map[string]struct {
+		answers func(all, other int32) bool
+		down    bool
+	}{
+		"limit after eight connections": {func(all, _ int32) bool { return all <= 8 }, false},
+		"first packet lost":             {func(_, other int32) bool { return other > 1 }, false},
+		"really dead":                   {func(int32, int32) bool { return false }, true},
+	} {
+		var all, other atomic.Int32
+		p := prober("192.0.2.2")
+		p.Dial = func(ctx context.Context, network, addr string) (net.Conn, error) {
+			n := all.Add(1)
+			if strings.HasPrefix(addr, "192.0.2.2:") {
+				if !tc.answers(n, other.Add(1)) {
+					return nil, silent
+				}
+				addr = strings.Replace(addr, "192.0.2.2", "127.0.0.1", 1)
+			}
+			return (&net.Dialer{}).DialContext(ctx, network, addr)
+		}
+		e := p.Endpoint(context.Background(), target(port))
+		if len(e.Servers) != 2 || e.Servers[1].Down != tc.down || (len(e.Servers[1].Chain.Certs) > 0) == tc.down {
+			t.Errorf("%s: %+v", name, e.Servers)
+		}
+	}
+}
+
 // The first request may be lost; what is reported must be the second answer.
 func TestLostRequest(t *testing.T) {
 	var n atomic.Int32

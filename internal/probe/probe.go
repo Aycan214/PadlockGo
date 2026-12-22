@@ -183,13 +183,21 @@ func (p *Prober) Endpoint(ctx context.Context, t facts.Target) *facts.Endpoint {
 	e.TLS = s.tls
 	e.Web = web
 
+	// The other addresses come before the many questions to the first one: a
+	// firewall that limits connections would make them look dead afterwards.
+	var wg sync.WaitGroup
+	others := make([]facts.Server, len(e.Addresses)-examined-1)
+	for i, a := range e.Addresses[examined+1:] {
+		wg.Go(func() { others[i] = s.other(ctx, a) })
+	}
+	wg.Wait()
+
 	budget := p.Budget
 	if budget <= 0 {
 		budget = 6 * p.Timeout
 	}
 	limited, cancel := context.WithTimeoutCause(ctx, budget, errSlow)
 	defer cancel()
-	var wg sync.WaitGroup
 	wg.Go(func() { s.modern(limited) })
 	wg.Go(func() { s.legacy(limited) })
 	wg.Wait()
@@ -197,9 +205,10 @@ func (p *Prober) Endpoint(ctx context.Context, t facts.Target) *facts.Endpoint {
 		s.gap(i18n.T("TLS versions and ciphers"), i18n.T("the server stopped answering while it was being checked, so a dropped connection may not have been a refusal"))
 	}
 
-	others := make([]facts.Server, len(e.Addresses)-examined-1)
-	for i, a := range e.Addresses[examined+1:] {
-		wg.Go(func() { others[i] = s.other(ctx, a) })
+	for i := range others {
+		if others[i].Down && ctx.Err() == nil {
+			wg.Go(func() { others[i] = s.other(ctx, others[i].Addr) }) // still no answer?
+		}
 	}
 	if t.HTTP() {
 		wg.Go(func() { s.plain(ctx, web) })
@@ -484,9 +493,6 @@ func (s *session) first(ctx context.Context) (srv facts.Server, web *facts.Web, 
 func (s *session) other(ctx context.Context, a netip.Addr) facts.Server {
 	srv := facts.Server{Addr: a}
 	h := s.shake(ctx, a, true)
-	if h.err != nil && !h.dialed && ctx.Err() == nil {
-		h = s.shake(ctx, a, true)
-	}
 	if h.conn != nil {
 		h.conn.Close()
 	}

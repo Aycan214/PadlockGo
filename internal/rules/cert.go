@@ -335,10 +335,17 @@ func (e *eval) stores(c *Chain, sub string) {
 	if len(who) == 0 {
 		for _, v := range c.Full.Verdicts {
 			renew := leaf.NotAfter.Add(-leaf.NotAfter.Sub(leaf.NotBefore) / 3)
+			if e.Now.After(renew) {
+				renew = e.Now
+			}
 			if v.IssuedUntil.IsZero() || !renew.After(v.IssuedUntil) {
 				continue
 			}
-			f := e.add("trust.root-leaving", sub, i18n.Tf("%s accepts new certificates of %s only until %s; this one will be renewed around %s.", v.Store.Label(), cn(v.Root()), day(v.IssuedUntil), day(renew)))
+			text := i18n.Tf("%s accepts new certificates of %s only until %s; this one will be renewed around %s.", v.Store.Label(), cn(v.Root()), day(v.IssuedUntil), day(renew))
+			if e.Now.After(v.IssuedUntil) {
+				text = i18n.Tf("%s accepts only certificates of %s that were issued by %s. This one was, the next one will not be.", v.Store.Label(), cn(v.Root()), day(v.IssuedUntil))
+			}
+			f := e.add("trust.root-leaving", sub, text)
 			f.Confidence = scanner.ConfidenceLikely
 			break
 		}
