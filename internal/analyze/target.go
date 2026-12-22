@@ -14,6 +14,7 @@ import (
 
 	"github.com/Aycan214/certgate/internal/discover"
 	"github.com/Aycan214/certgate/internal/facts"
+	"github.com/Aycan214/certgate/internal/i18n"
 	"github.com/Aycan214/certgate/internal/starttls"
 )
 
@@ -22,7 +23,7 @@ var Schemes = []string{"https", "tls", "smtp", "submission", "lmtp", "imap", "po
 
 // noMySQL: a check would lock its own address out, together with every
 // application behind the same address.
-const noMySQL = "MySQL and MariaDB block an address after 100 connections without a login (max_connect_errors), so certgate does not connect to them; check the certificate file of the server instead: certgate server-cert.pem"
+var noMySQL = i18n.N("MySQL and MariaDB block an address after 100 connections without a login (max_connect_errors), so certgate does not connect to them; check the certificate file of the server instead: certgate server-cert.pem")
 
 // ParseTarget reads what the user typed: example.com, a URL, host:port or
 // smtp://mail.example.com. domain is set when it is a registered domain
@@ -30,10 +31,10 @@ const noMySQL = "MySQL and MariaDB block an address after 100 connections withou
 func ParseTarget(raw string) (t facts.Target, domain bool, err error) {
 	s := strings.TrimSpace(raw)
 	bad := func(why string) (facts.Target, bool, error) {
-		return facts.Target{}, false, fmt.Errorf("%q is not a host name: %s", raw, why)
+		return facts.Target{}, false, errors.New(i18n.Tf("%q is not a host name: %s", raw, i18n.T(why)))
 	}
 	if s == "" {
-		return facts.Target{}, false, errors.New("the host name is empty")
+		return facts.Target{}, false, errors.New(i18n.T("the host name is empty"))
 	}
 	t = facts.Target{Scheme: "https", Origin: facts.Given}
 	bare := true
@@ -52,13 +53,13 @@ func ParseTarget(raw string) (t facts.Target, domain bool, err error) {
 		case "postgresql":
 			t.Scheme = "postgres"
 		case "mysql", "mariadb":
-			return facts.Target{}, false, fmt.Errorf("%q: %s", raw, noMySQL)
+			return facts.Target{}, false, fmt.Errorf("%q: %s", raw, i18n.T(noMySQL))
 		}
 		if n := starttls.Direct[t.Scheme]; n != 0 {
 			t.Scheme, t.Port = "tls", n
 		}
 		if !slices.Contains(Schemes, t.Scheme) {
-			return bad(fmt.Sprintf("the protocol %s is not supported (use %s)", t.Scheme, strings.Join(Schemes, ", ")))
+			return bad(i18n.Tf("the protocol %s is not supported (use %s)", t.Scheme, strings.Join(Schemes, ", ")))
 		}
 		hostport = u.Host // drops a user name and password
 	} else {
@@ -79,7 +80,7 @@ func ParseTarget(raw string) (t facts.Target, domain bool, err error) {
 			return bad("the port is not a number between 1 and 65535")
 		}
 		if n == 3306 {
-			return facts.Target{}, false, fmt.Errorf("%q: %s", raw, noMySQL)
+			return facts.Target{}, false, fmt.Errorf("%q: %s", raw, i18n.T(noMySQL))
 		}
 		if t.Port = n; n == 80 && t.Scheme == "https" {
 			t.Port = 443 // port 80 is always checked along with it

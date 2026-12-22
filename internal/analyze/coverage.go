@@ -196,7 +196,7 @@ func (r *run) endpoint(h *rules.Host) scanner.Endpoint {
 // checks sums up the categories. One that had nothing to look at is passed,
 // with the reason.
 func (r *run) checks() {
-	servers, sites, files, many := 0, 0, 0, false
+	servers, opened, failed, files, many := 0, 0, 0, 0, false
 	leaves := map[string]bool{}
 	for _, h := range r.hosts {
 		if h.File != "" {
@@ -207,7 +207,12 @@ func (r *run) checks() {
 			many = many || len(h.Servers) > 1
 		}
 		if h.Target.HTTP() && (h.TLS != nil || r.plainOnly(h)) {
-			sites++
+			switch w := h.Web; {
+			case h.TLS == nil || w != nil && len(w.Secure) > 0 && w.Secure[0].Err == "":
+				opened++ // without TLS the open page is the answer
+			case w != nil && len(w.Secure) > 0 && !w.Secure[0].NotHTTP:
+				failed++
+			}
 		}
 		for _, c := range h.Chains {
 			if c.Leaf() != nil {
@@ -234,7 +239,11 @@ func (r *run) checks() {
 				na(i18n.T("a certificate file has no server settings"))
 			}
 		case scanner.CategoryHTTPS:
-			if sites == 0 {
+			switch {
+			case opened > 0:
+			case failed > 0: // a 100 would be made up
+				c.Status, c.Note = scanner.StatusSkipped, i18n.T("no website could be opened")
+			default:
 				na(i18n.T("no website was checked"))
 			}
 		case scanner.CategoryDNS:

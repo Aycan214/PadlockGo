@@ -298,10 +298,11 @@ func TestWhyThePageIsMissing(t *testing.T) {
 		hop    facts.Hop
 		fix    string
 		counts bool
+		check  scanner.CheckStatus
 	}{
-		{facts.Hop{Err: "handshake failure", OldTLS: true}, "Fix the findings", true},
-		{facts.Hop{Err: "no HTTP answer in time", NoConn: true}, "Run certgate again", true},
-		{facts.Hop{Err: "the answer is not HTTP", NotHTTP: true}, "If this is not a website", false},
+		{facts.Hop{Err: "handshake failure", OldTLS: true}, "Fix the findings", true, scanner.StatusSkipped},
+		{facts.Hop{Err: "no HTTP answer in time", NoConn: true}, "Run certgate again", true, scanner.StatusSkipped},
+		{facts.Hop{Err: "the answer is not HTTP", NotHTTP: true}, "If this is not a website", false, scanner.StatusNotApplicable},
 	} {
 		r := &run{Options: &Options{}, rep: &scanner.Report{}}
 		h := &rules.Host{Endpoint: &facts.Endpoint{Status: facts.StatusOK, TLS: &facts.TLS{}, Target: facts.Target{Scheme: "https", Host: "example.com", Port: 443}}}
@@ -311,6 +312,12 @@ func TestWhyThePageIsMissing(t *testing.T) {
 		gaps := r.rep.Coverage.NotChecked
 		if len(gaps) != 1 || !strings.HasPrefix(gaps[0].Fix, c.fix) || gaps[0].Counts != c.counts || !strings.Contains(gaps[0].Reason, c.hop.Err) {
 			t.Errorf("%+v: %+v", c.hop, gaps)
+		}
+		r.checks()
+		for _, x := range r.rep.Checks {
+			if x.Category == scanner.CategoryHTTPS && x.Status != c.check {
+				t.Errorf("%+v: the HTTPS check is %s, want %s", c.hop, x.Status, c.check)
+			}
 		}
 	}
 }

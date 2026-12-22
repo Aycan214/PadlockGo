@@ -145,7 +145,7 @@ func TestBaselineAndIgnore(t *testing.T) {
 		t.Errorf("ignored: %+v", r)
 	}
 	write("2020-01-01")
-	if r := certgate(t); r.code != exitGateFailed || !strings.Contains(r.stderr, "expired on 2020-01-01") {
+	if r := certgate(t); r.code != exitGateFailed || !strings.Contains(r.stderr, "expired on 1 Jan 2020") {
 		t.Errorf("an ignore entry that ran out: %+v", r)
 	}
 	// The report points at the line where the host is written down.

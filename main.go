@@ -343,10 +343,10 @@ func runCheck(ctx context.Context, args []string) int {
 	if cfg != nil {
 		expired, unused := rep.ApplySuppressions(cfg.ignore, time.Now())
 		for _, s := range unused {
-			fmt.Fprintf(os.Stderr, "Note: the ignore entry for %s in %s matched nothing; if the problem is fixed, remove it\n", strings.TrimSpace(s.Rule+" "+s.URL), cfg.path)
+			notice("Note: the ignore entry for %s in %s matched nothing; if the problem is fixed, remove it", strings.TrimSpace(s.Rule+" "+s.URL), cfg.path)
 		}
 		for _, s := range expired {
-			fmt.Fprintf(os.Stderr, "Warning: the ignore entry for %s in %s expired on %s, so its findings are reported again\n", s.Rule, cfg.path, s.Until.Format("2006-01-02"))
+			notice("Warning: the ignore entry for %s in %s expired on %s, so its findings are reported again", s.Rule, cfg.path, i18n.Date(s.Until))
 		}
 	}
 	rep.ApplyBaseline(baseline)
@@ -359,22 +359,22 @@ func runCheck(ctx context.Context, args []string) int {
 	reporter.RenderTerminal(human, st, rep, gates, reporter.TerminalOptions{Width: reporter.TerminalWidth(human), MinSeverity: minSev})
 
 	code := exitOK
-	write := func(what, path string, data []byte, err error) {
+	write := func(saved, path string, data []byte, err error) {
 		if err == nil {
 			err = reporter.WriteFile(path, data)
 		}
 		if err != nil {
-			code = fail("%s: %v", what, err)
+			code = fail("%s: %v", path, err)
 			return
 		}
-		fmt.Fprintf(human, "%s written to %s\n", what, path)
+		fmt.Fprintln(human, i18n.Tf(saved, path))
 	}
 	if *badgePath != "" {
-		write("Badge", *badgePath, reporter.RenderBadge(rep), nil)
+		write(i18n.N("Badge written to %s"), *badgePath, reporter.RenderBadge(rep), nil)
 	}
 	if *htmlPath != "" {
 		data, err := reporter.RenderHTML(rep, gates)
-		write("HTML report", *htmlPath, data, err)
+		write(i18n.N("HTML report written to %s"), *htmlPath, data, err)
 	} else if !toStdout && len(rep.Findings) > 0 && !slices.Contains(formats, "html") {
 		fmt.Fprintln(human, st.Hint.Render(" "+i18n.T("Tip: Save an interactive report with filters using --html report.html")))
 	}
@@ -384,7 +384,7 @@ func runCheck(ctx context.Context, args []string) int {
 	}
 	for _, dest := range written {
 		if dest != "stdout" {
-			fmt.Fprintf(human, "Report written to %s\n", dest)
+			fmt.Fprintln(human, i18n.Tf("Report written to %s", dest))
 		}
 	}
 	if summaryPath != "" {
@@ -397,7 +397,7 @@ func runCheck(ctx context.Context, args []string) int {
 	case code != exitOK:
 		return code
 	case rep.Interrupted:
-		fmt.Fprintln(os.Stderr, "Interrupted: the results above are partial.")
+		notice("Interrupted: the results above are partial.")
 		return exitInterrupted
 	case rep.Coverage.Checked == 0:
 		// Finding nothing because nothing answered is not a pass.
@@ -425,7 +425,7 @@ func collectTargets(opts *analyze.Options, names []string, cfg *fileConfig, host
 		for i, n := range cfg.lists["targets"] {
 			before := len(opts.Targets)
 			if err := addTarget(opts, n, key, force, auto, false); err != nil {
-				return fmt.Errorf("%s: line %d: %w", cfg.path, cfg.targetLines[i], err)
+				return fmt.Errorf("%s: %s: %w", cfg.path, i18n.Tf("line %d", cfg.targetLines[i]), err)
 			}
 			place(before, cfg.path, cfg.targetLines[i])
 		}
@@ -442,13 +442,13 @@ func collectTargets(opts *analyze.Options, names []string, cfg *fileConfig, host
 			}
 			before := len(opts.Targets)
 			if err := addTarget(opts, line, "", false, false, true); err != nil {
-				return fmt.Errorf("%s: line %d: %w", hostsFile, i+1, err)
+				return fmt.Errorf("%s: %s: %w", hostsFile, i18n.Tf("line %d", i+1), err)
 			}
 			place(before, hostsFile, i+1)
 		}
 	}
 	if len(opts.Targets)+len(opts.Files) == 0 {
-		return errors.New("name a domain, for example: certgate example.com (see certgate -h)")
+		return errors.New(i18n.T("name a domain, for example: certgate example.com (see certgate -h)"))
 	}
 	switch {
 	case len(names) > 0:
@@ -470,7 +470,7 @@ func runDiscover(ctx context.Context, args []string) int {
 	if err != nil {
 		return fail("%v", err)
 	}
-	fmt.Fprintf(os.Stderr, "Looking %s up in the public certificate logs…\n", t.Host)
+	notice("Looking up hosts of %s in the public logs…", t.Host)
 	res := discover.New(analyze.UserAgent()).Domain(ctx, t.Host, time.Now())
 	for _, s := range res.Sources {
 		line := fmt.Sprintf("%s: %s", s.Name, s.Status)
@@ -492,7 +492,7 @@ func runDiscover(ctx context.Context, args []string) int {
 		fmt.Println(h)
 	}
 	if len(res.Wildcards) > 0 {
-		fmt.Fprintf(os.Stderr, "Hosts below %s are not in the logs by name; add them by hand.\n", strings.Join(res.Wildcards, ", "))
+		notice("Hosts below %s are not in the logs by name; add them by hand.", strings.Join(res.Wildcards, ", "))
 	}
 	return exitOK
 }
@@ -567,9 +567,15 @@ func splitCSV(s string) []string {
 	return out
 }
 
+// fail prints an error in the language of the report.
 func fail(format string, a ...any) int {
-	fmt.Fprintf(os.Stderr, "Error: "+format+"\n", a...)
+	notice(i18n.T("Error: ")+"%s", i18n.Tf(format, a...))
 	return exitError
+}
+
+// notice prints a line next to the report.
+func notice(format string, a ...any) {
+	fmt.Fprintln(os.Stderr, i18n.Tf(format, a...))
 }
 
 func printVersion() {

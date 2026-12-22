@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Aycan214/certgate/internal/i18n"
 	"github.com/Aycan214/certgate/internal/scanner"
 )
 
@@ -107,7 +108,7 @@ func RenderJUnit(rep *scanner.Report, gates scanner.Gates) ([]byte, error) {
 		tc := junitCase{Name: "--" + l.Name + " " + l.Limit, Classname: "certgate.gate", Time: "0.000"}
 		if !l.Passed {
 			suite.Failures++
-			tc.Failure = &junitProblem{Message: fmt.Sprintf("%s is %s, the limit is %s", l.Name, l.Actual, l.Limit), Type: "GateFailed"}
+			tc.Failure = &junitProblem{Message: i18n.Tf("%s is %s, the limit is %s", l.Name, l.Actual, l.Limit), Type: "GateFailed"}
 		}
 		suite.Cases = append(suite.Cases, tc)
 	}
