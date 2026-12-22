@@ -290,7 +290,9 @@ func (e *eval) trust(c *Chain, sub string, weakSignature bool) {
 	if c.Full.Private {
 		return // your own CA: the browsers' rules don't apply
 	}
-	if c.Full.Known() {
+	// An expired certificate has to be renewed anyway; what is wrong with the
+	// old one besides is no longer of interest.
+	if c.Full.Known() && !e.Now.After(leaf.NotAfter) {
 		e.stores(c, sub)
 		e.p256(c, sub)
 		if e.h.Target.HTTP() || e.h.File != "" {
@@ -352,7 +354,7 @@ func (e *eval) stores(c *Chain, sub string) {
 		return
 	}
 	if len(unknown) > 0 {
-		why = append(why, i18n.Tf("%s has no root for it", strings.Join(unknown, ", ")))
+		why = append(why, i18n.Tf("there is no root for it in the list of %s", strings.Join(unknown, ", ")))
 	}
 	f := e.add("trust.browser-rejects", sub, i18n.Tf("Rejected by %s. %s.", strings.Join(who, ", "), strings.Join(why, "; ")))
 	f.Severity, f.Clients = worst, who

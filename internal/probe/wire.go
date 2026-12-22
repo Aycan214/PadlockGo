@@ -310,7 +310,7 @@ func (s *session) note(r tlswire.Reply) {
 		t.SecureReneg = facts.No
 	}
 	if r.DHBits > 0 && (t.DHBits == 0 || r.DHBits < t.DHBits) {
-		t.DHBits = r.DHBits
+		t.DHBits, t.DHPrime = r.DHBits, r.DHPrime
 	}
 	if r.Group != 0 && !slices.Contains(t.Curves12, r.Group) {
 		t.Curves12 = append(t.Curves12, r.Group)

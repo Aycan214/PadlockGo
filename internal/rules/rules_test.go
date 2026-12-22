@@ -3,6 +3,7 @@ package rules
 import (
 	"crypto/x509"
 	"crypto/x509/pkix"
+	"encoding/hex"
 	"net/netip"
 	"slices"
 	"strings"
@@ -105,6 +106,18 @@ func (w *world) file() {
 }
 
 func (w *world) hsts(v string) { w.h.Web.Secure[0].HSTS = []string{v} }
+
+// dh lets the server use the prime, with the given bits of its last byte
+// turned over.
+func (w *world) dh(prime string, add byte) {
+	p, err := hex.DecodeString(prime)
+	if err != nil {
+		panic(err)
+	}
+	p[len(p)-1] ^= add
+	w.h.TLS.Suites[tlswire.TLS12] = []uint16{gcm, dheGCM}
+	w.h.TLS.DHBits, w.h.TLS.DHPrime = 8*len(p), p
+}
 
 func (w *world) noTLS() {
 	w.h.TLS, w.h.Chains, w.h.DNS = nil, nil, nil
@@ -403,6 +416,9 @@ var examples = map[string]struct{ hit, miss []example }{
 	"trust.ct": {
 		hit: []example{{"none", high_, func(w *world) { w.h.Chains[0].ChromeCT = "it carries no timestamp (SCT) at all" }}},
 		miss: []example{
+			{"expired, so its logs may have closed", 0, func(w *world) { // sha384.badssl.com
+				w.leaf(testpki.Valid(now.Add(-200*testpki.Day), 90)).ChromeCT = "0 valid timestamp(s), 3 needed"
+			}},
 			{"mail server", 0, func(w *world) {
 				w.h.Target.Scheme, w.h.Target.Port, w.h.Web = "smtp", 25, nil
 				w.h.Chains[0].ChromeCT = "it carries no timestamp (SCT) at all"
@@ -546,6 +562,13 @@ var examples = map[string]struct{ hit, miss []example }{
 		},
 		miss: []example{{"2048 bits", 0, func(w *world) { w.h.TLS.Suites[tlswire.TLS12] = []uint16{gcm, dheGCM}; w.h.TLS.DHBits = 2048 }}},
 	},
+	"cipher.unsafe-dh": {
+		hit: []example{
+			{"not a safe prime", low_, func(w *world) { w.dh(rfc5114, 0) }},
+			{"not a prime", high_, func(w *world) { w.dh(ffdhe2048, 2) }},
+		},
+		miss: []example{{"RFC 7919", 0, func(w *world) { w.dh(ffdhe2048, 0) }}},
+	},
 	"cipher.dhe": {
 		hit:  []example{{"2048 bits", low_, func(w *world) { w.h.TLS.Suites[tlswire.TLS12] = []uint16{gcm, dheGCM}; w.h.TLS.DHBits = 2048 }}},
 		miss: []example{{"weak-dh says it", 0, func(w *world) { w.h.TLS.Suites[tlswire.TLS12] = []uint16{gcm, dheGCM}; w.h.TLS.DHBits = 1024 }}},
@@ -572,8 +595,21 @@ var examples = map[string]struct{ hit, miss []example }{
 		},
 	},
 	"https.missing": {
-		hit: []example{{"only HTTP", high_, func(w *world) { w.noTLS() }}},
+		hit: []example{
+			{"only HTTP", high_, func(w *world) { w.noTLS() }},
+			{"443 filtered", high_, func(w *world) { w.noTLS(); w.h.Servers = []facts.Server{{Down: true, Silent: true}} }},
+			{"redirect to a closed port", high_, func(w *world) {
+				w.noTLS()
+				w.h.Servers = []facts.Server{{Down: true}}
+				w.h.Web.Plain = []facts.Hop{{URL: "http://" + host + "/", Status: 301, Location: "https://" + host + "/"}}
+			}},
+		},
 		miss: []example{
+			{"redirect to HTTPS that timed out", 0, func(w *world) { // mixed-form.badssl.com, December 2026
+				w.noTLS()
+				w.h.Servers = []facts.Server{{Down: true, Silent: true}}
+				w.h.Web.Plain = []facts.Hop{{URL: "http://" + host + "/", Status: 301, Location: "https://" + host + "/"}}
+			}},
 			{"nothing answers", 0, func(w *world) { w.noTLS(); w.h.Web.PlainState, w.h.Web.Plain = facts.No, nil }},
 			{"error page", 0, func(w *world) { w.noTLS(); w.h.Web.Plain[0].Status = 403 }},
 		},
@@ -900,3 +936,17 @@ func TestLoopbackAddressDown(t *testing.T) {
 		t.Errorf("%+v", got)
 	}
 }
+
+// ffdhe2048 is the prime of the group of that name (RFC 7919, A.1).
+const ffdhe2048 = "" +
+	"FFFFFFFFFFFFFFFFADF85458A2BB4A9AAFDC5620273D3CF1D8B9C583CE2D3695A9E13641146433FBCC939DCE249B3EF97D2FE363630C75D8F681B202AEC4617A" +
+	"D3DF1ED5D5FD65612433F51F5F066ED0856365553DED1AF3B557135E7F57C935984F0C70E0E68B77E2A689DAF3EFE8721DF158A136ADE73530ACCA4F483A797A" +
+	"BC0AB182B324FB61D108A94BB2C8E3FBB96ADAB760D7F4681D4F42A3DE394DF4AE56EDE76372BB190B07A7C8EE0A6D709E02FCE1CDF7E2ECC03404CD28342F61" +
+	"9172FE9CE98583FF8E4F1232EEF28183C3FE3B1B4C6FAD733BB5FCBC2EC22005C58EF1837D1683B2C6F34A26C1B2EFFA886B423861285C97FFFFFFFFFFFFFFFF"
+
+// rfc5114 is the prime of the 2048-bit group with a 256-bit subgroup (RFC 5114, 2.3).
+const rfc5114 = "" +
+	"87A8E61DB4B6663CFFBBD19C651959998CEEF608660DD0F25D2CEED4435E3B00E00DF8F1D61957D4FAF7DF4561B2AA3016C3D91134096FAA3BF4296D830E9A7C" +
+	"209E0C6497517ABD5A8A9D306BCF67ED91F9E6725B4758C022E0B1EF4275BF7B6C5BFC11D45F9088B941F54EB1E59BB8BC39A0BF12307F5C4FDB70C581B23F76" +
+	"B63ACAE1CAA6B7902D52526735488A0EF13C6D9A51BFA4AB3AD8347796524D8EF6A167B5A41825D967E144E5140564251CCACB83E6B486F6B3CA3F7971506026" +
+	"C0B857F689962856DED4010ABD0BE621C3A3960A54E710C375F26375D7014103A4B54330C198AF126116D2276E11715F693877FAD7EF09CADB094AE91E1A1597"

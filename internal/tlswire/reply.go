@@ -50,7 +50,8 @@ type Reply struct {
 	// Group is the group the server chose, if it said so.
 	Group uint16
 	// DHBits is the size of the Diffie-Hellman prime (TLS 1.2 and older).
-	DHBits int
+	DHBits  int
+	DHPrime []byte
 	// ExportRSABits is the size of a temporary EXPORT key.
 	ExportRSABits         int
 	SecureRenegotiation   bool
@@ -267,26 +268,27 @@ func certificates(b []byte) [][]byte {
 
 // keyExchange reads the public parameters of a ServerKeyExchange.
 func (r *Reply) keyExchange(b []byte) {
-	first := func() int {
+	first := func() []byte {
 		if len(b) < 2 {
-			return 0
+			return nil
 		}
 		n := int(binary.BigEndian.Uint16(b))
 		if len(b) < 2+n {
-			return 0
+			return nil
 		}
-		return bitLen(b[2 : 2+n])
+		return bytes.Clone(b[2 : 2+n])
 	}
 	switch s := Lookup(r.Suite); s.Kx {
 	case "DHE", "DH_anon":
-		r.DHBits = first()
+		r.DHPrime = first()
+		r.DHBits = bitLen(r.DHPrime)
 	case "ECDHE", "ECDH_anon":
 		if len(b) >= 3 && b[0] == 3 {
 			r.Group = binary.BigEndian.Uint16(b[1:])
 		}
 	case "RSA":
 		if s.Export {
-			r.ExportRSABits = first()
+			r.ExportRSABits = bitLen(first())
 		}
 	}
 }

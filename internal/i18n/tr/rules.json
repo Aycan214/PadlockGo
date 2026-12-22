@@ -190,6 +190,11 @@
       "description": "1024 bite kadar olan gruplar büyük bir kurum tarafından önceden kırılabilir (Logjam); en az 2048 bit gerekir.",
       "remediation": "DHE takımlarını kapatın ve ECDHE kullanın. Daha büyük bir grup oluşturmak ancak ikinci en iyi çözümdür."
     },
+    "cipher.unsafe-dh": {
+      "title": "Diffie-Hellman grubu güvenli biçimde kurulmamış",
+      "description": "Anahtar değişimi, arkasındaki sayı kadar güçlüdür. Bu sayı, RFC 7919'daki gruplarda olduğu gibi, (p-1)/2 de asal olan bir p asalı olmalıdır; aksi hâlde grupta onu zayıflatan küçük alt gruplar bulunabilir.",
+      "remediation": "DHE şifrelerini kapatıp ECDHE kullanın. DHE gerekiyorsa openssl dhparam -dsaparam ile üretilmiş bir grup yerine RFC 7919'daki ffdhe2048 grubunu kullanın."
+    },
     "cipher.dhe": {
       "title": "Sonlu cisim Diffie-Hellman (DHE) kabul ediliyor",
       "description": "Yavaştır, istemciler grubu denetleyemez ve TLS standardı TLS 1.2'de buna artık izin vermiyor. Tarayıcılar kullanmıyor.",

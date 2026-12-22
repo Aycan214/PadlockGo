@@ -409,7 +409,7 @@ func (s *session) first(ctx context.Context) (srv facts.Server, web *facts.Web, 
 			h = s.shake(ctx, s.addr, true)
 		}
 		if h.err != nil && !h.dialed {
-			srv.Err, srv.Down = dialError(h.err), true
+			srv.Err, srv.Down, srv.Silent = dialError(h.err), true, isTimeout(h.err)
 			return srv, web, false
 		}
 	}
@@ -500,7 +500,7 @@ func (s *session) other(ctx context.Context, a netip.Addr) facts.Server {
 	if h.err != nil && len(h.chain.Certs) == 0 {
 		srv.Down = !h.dialed
 		if srv.Down {
-			srv.Err = dialError(h.err)
+			srv.Err, srv.Silent = dialError(h.err), isTimeout(h.err)
 		} else {
 			srv.Err = tlsError(h.err)
 		}
@@ -559,13 +559,17 @@ var (
 	timedOut = i18n.N("the connection timed out")
 )
 
+func isTimeout(err error) bool {
+	var ne net.Error
+	return errors.As(err, &ne) && ne.Timeout() || errors.Is(err, context.DeadlineExceeded)
+}
+
 // dialError says in plain words why there is no connection.
 func dialError(err error) string {
-	var ne net.Error
 	switch {
 	case isRefused(err):
 		return i18n.T(refused)
-	case errors.As(err, &ne) && ne.Timeout(), errors.Is(err, context.DeadlineExceeded):
+	case isTimeout(err):
 		return i18n.T(timedOut)
 	case errors.Is(err, context.Canceled):
 		return i18n.T("the run was interrupted")
@@ -596,8 +600,7 @@ func tlsError(err error) string {
 	if errors.Is(err, io.EOF) || isReset(err) {
 		return i18n.T("the server closed the connection during the handshake")
 	}
-	var ne net.Error
-	if errors.As(err, &ne) && ne.Timeout() || errors.Is(err, context.DeadlineExceeded) {
+	if isTimeout(err) {
 		return i18n.T("the server did not finish the handshake in time")
 	}
 	return strings.TrimPrefix(strings.TrimPrefix(inner(err), "remote error: "), "tls: ")

@@ -55,6 +55,17 @@ type Host struct {
 	KeyMismatch bool
 }
 
+// Unanswered: port 80 sends visitors to https:// on this very host, and there
+// no answer came in time. That is an outage or a firewall that limits
+// connections, not a site without HTTPS.
+func (h *Host) Unanswered() bool {
+	if h.TLS != nil || h.Web == nil || len(h.Web.Plain) == 0 || !slices.ContainsFunc(h.Servers, func(s facts.Server) bool { return s.Silent }) {
+		return false
+	}
+	scheme, host := hopHost(h.Web.Plain[0].Location)
+	return scheme == "https" && host == h.Target.Host
+}
+
 // Input is everything the rules look at.
 type Input struct {
 	Now    time.Time // the date of --at, else the start of the run

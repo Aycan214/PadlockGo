@@ -100,8 +100,10 @@ type Server struct {
 	// Err is set when no handshake was possible.
 	Err string
 	// Down: nothing listens there or it never answers.
-	Down  bool
-	Chain Chain
+	Down bool
+	// Silent: Down because no answer came in time, not because it was refused.
+	Silent bool
+	Chain  Chain
 }
 
 // TLS is what the server offers.
@@ -118,6 +120,7 @@ type TLS struct {
 	Compression  State
 	SecureReneg  State
 	DHBits       int // the smallest Diffie-Hellman prime seen, 0 if none
+	DHPrime      []byte
 	ALPN         string
 	Negotiated   uint16 // what a current client gets
 	NegotiatedCS uint16

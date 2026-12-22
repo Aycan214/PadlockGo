@@ -4,11 +4,13 @@ import (
 	_ "embed"
 	"encoding/json"
 	"fmt"
+	"math/big"
 	"slices"
 	"strings"
 
 	"github.com/Aycan214/certgate/internal/facts"
 	"github.com/Aycan214/certgate/internal/i18n"
+	"github.com/Aycan214/certgate/internal/scanner"
 	"github.com/Aycan214/certgate/internal/tlswire"
 )
 
@@ -100,6 +102,7 @@ func (e *eval) cipher() {
 		if t.DHBits > 1024 {
 			f.Severity = medium
 		}
+	case len(dhe) > 0 && e.group(t):
 	case len(dhe) > 0:
 		e.add("cipher.dhe", "", i18n.Tf("Accepted: %s.", some(dhe, 6)))
 	}
@@ -214,4 +217,23 @@ func (e *eval) policy() {
 	if len(wrong) > 0 {
 		e.add("cipher.policy", e.Policy, i18n.Tf("Compared with TLSRef 6.0 %s: %s.", e.Policy, strings.Join(wrong, "; ")))
 	}
+}
+
+// group reports a Diffie-Hellman group that is large enough but not built the
+// way it should be.
+func (e *eval) group(t *facts.TLS) bool {
+	if len(t.DHPrime) == 0 || t.DHBits > 4096 { // too slow to test
+		return false
+	}
+	p := new(big.Int).SetBytes(t.DHPrime)
+	if !p.ProbablyPrime(20) {
+		e.add("cipher.unsafe-dh", "", i18n.Tf("The %d-bit number in use is not a prime, so the key exchange can be broken.", t.DHBits)).Severity = high
+		return true
+	}
+	if q := new(big.Int).Rsh(p, 1); q.ProbablyPrime(20) {
+		return false
+	}
+	f := e.add("cipher.unsafe-dh", "", i18n.Tf("The %d-bit prime is not a safe prime, so nobody can tell from outside how strong the group is.", t.DHBits))
+	f.Confidence = scanner.ConfidenceLikely
+	return true
 }

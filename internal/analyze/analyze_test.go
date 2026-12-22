@@ -12,10 +12,13 @@ import (
 	"math/big"
 	"net"
 	"net/http"
+	"net/http/httptest"
 	"net/netip"
+	"os"
 	"slices"
 	"strings"
 	"sync/atomic"
+	"syscall"
 	"testing"
 	"time"
 
@@ -285,6 +288,36 @@ func TestUnreachable(t *testing.T) {
 	o.StrictHosts = true
 	if rep = scan(t, o); len(rep.Gaps()) != 1 {
 		t.Errorf("--strict-hosts: %+v", rep.Coverage)
+	}
+}
+
+// Port 80 sends visitors to HTTPS, and there nobody answers in time. That is
+// "could not be checked", not "this site has no HTTPS". A closed port is.
+func TestTimeoutIsNotMissingHTTPS(t *testing.T) {
+	web := httptest.NewServer(http.RedirectHandler("https://example.com/", http.StatusMovedPermanently))
+	defer web.Close()
+	for name, tc := range map[string]struct {
+		err      error
+		findings []string
+		gaps     int
+	}{
+		"silent":  {os.ErrDeadlineExceeded, nil, 1},
+		"refused": {syscall.ECONNREFUSED, []string{"https.missing"}, 0},
+	} {
+		n := newInternet(t)
+		n.names["example.com"] = "192.0.2.1"
+		o := n.options("example.com")
+		o.Targets[0].Port, o.Prober.PlainPort = 443, 80
+		o.Prober.Dial = func(ctx context.Context, network, addr string) (net.Conn, error) {
+			if strings.HasSuffix(addr, ":80") {
+				return (&net.Dialer{}).DialContext(ctx, network, web.Listener.Addr().String())
+			}
+			return nil, &net.OpError{Op: "dial", Err: tc.err}
+		}
+		rep := scan(t, o)
+		if got := ids(rep); !slices.Equal(got, tc.findings) || len(rep.Gaps()) != tc.gaps {
+			t.Errorf("%s: %v, gaps %+v", name, got, rep.Gaps())
+		}
 	}
 }
 

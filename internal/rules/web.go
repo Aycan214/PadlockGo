@@ -52,7 +52,7 @@ func (e *eval) web() {
 	}
 	plainWorks := w.PlainState == facts.Yes && len(w.Plain) > 0 && w.Plain[0].Status > 0 && w.Plain[0].Status < 400
 	if e.h.TLS == nil {
-		if !plainWorks || e.h.Target.Port != 443 {
+		if !plainWorks || e.h.Target.Port != 443 || e.h.Unanswered() {
 			return
 		}
 		text := i18n.Tf("http://%s answers with status %d; on port 443: %s.", e.h.Target.Host, w.Plain[0].Status, i18n.T(e.h.Reason))
@@ -60,7 +60,10 @@ func (e *eval) web() {
 			e.add("https.hsts-breaks-subdomain", "", i18n.Tf("%s sends includeSubDomains.", p.Target.Host)+" "+text)
 			return
 		}
-		e.add("https.missing", "", text)
+		f := e.add("https.missing", "", text)
+		if slices.ContainsFunc(e.h.Servers, func(s facts.Server) bool { return s.Silent }) {
+			f.Confidence = scanner.ConfidenceLikely
+		}
 		return
 	}
 

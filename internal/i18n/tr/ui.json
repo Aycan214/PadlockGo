@@ -1,5 +1,7 @@
 {
   "ui": {
+    "The %d-bit number in use is not a prime, so the key exchange can be broken.": "Kullanılan %d bitlik sayı asal değil, bu yüzden anahtar değişimi kırılabilir.",
+    "The %d-bit prime is not a safe prime, so nobody can tell from outside how strong the group is.": "%d bitlik asal sayı güvenli asal değil; grubun ne kadar güçlü olduğu dışarıdan anlaşılamaz.",
     "Browsers use the first header, %q, and ignore %q.": "Tarayıcılar ilk başlığı (%q) kullanır, %q başlığını yok sayar.",
     "Both say %q, so nothing goes wrong today.": "İkisi de aynı: %q. Bu yüzden şu an bir sorun çıkmıyor.",
     " (%d more to verify by hand; they don't fail the gate)": " (elle doğrulanması gereken %d bulgu daha var; bunlar kapıyı düşürmez)",
@@ -39,7 +41,7 @@
     "%s ciphers": "%s şifreleri",
     "%s expired on %s.": "%s, %s tarihinde sona ermiş.",
     "%s expires on %s, the certificate itself on %s.": "%s, %s tarihinde bitiyor; sertifikanın kendisi ise %s tarihinde.",
-    "%s has no root for it": "%s listesinde bunun için bir kök yok",
+    "there is no root for it in the list of %s": "%s listesinde bunun için bir kök yok",
     "%s is an alias for %s, which does not exist.": "%s, var olmayan %s adının takma adı.",
     "%s is off": "%s kapalı",
     "%s is on": "%s açık",

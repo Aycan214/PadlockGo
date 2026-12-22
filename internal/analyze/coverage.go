@@ -84,7 +84,7 @@ func (r *run) coverage() {
 
 // plainOnly: the site works without TLS, which the rules report.
 func (r *run) plainOnly(h *rules.Host) bool {
-	return h.Target.Port == 443 && h.Web != nil && h.Web.PlainState == facts.Yes && h.Web.Plain[0].Status > 0 && h.Web.Plain[0].Status < 400 && r.selected("https.missing")
+	return h.Target.Port == 443 && !h.Unanswered() && h.Web != nil && h.Web.PlainState == facts.Yes && h.Web.Plain[0].Status > 0 && h.Web.Plain[0].Status < 400 && r.selected("https.missing")
 }
 
 func name(h *rules.Host) string {
