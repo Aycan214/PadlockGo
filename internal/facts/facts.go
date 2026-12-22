@@ -186,6 +186,8 @@ type Hop struct {
 	Err      string
 	// NoConn: the connection failed. NotHTTP: something else answered.
 	NoConn, NotHTTP bool
+	// OldTLS: the server speaks TLS, but a current client can't use it.
+	OldTLS bool
 }
 
 // Web is what the website does.

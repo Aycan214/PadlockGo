@@ -67,12 +67,16 @@ func (r *run) coverage() {
 		}
 		if w := h.Web; w != nil && r.category(scanner.CategoryHTTPS) {
 			if len(w.Secure) > 0 && w.Secure[0].Err != "" {
-				fix := i18n.T("If this is not a website, name its protocol, for example tls://host:port.")
-				if w.Secure[0].NoConn {
+				reason, fix := i18n.T(w.Secure[0].Err), i18n.T("If this is not a website, name its protocol, for example tls://host:port.")
+				switch {
+				case w.Secure[0].NoConn:
 					fix = again
+				case w.Secure[0].OldTLS:
+					reason = i18n.Tf("a current TLS client can't open the page (%s)", reason)
+					fix = i18n.T("Fix the findings on the certificate, protocols and ciphers first; then redirects and HSTS can be checked too.")
 				}
 				// Another protocol on this port is not a missing answer.
-				gap(i18n.T("website"), "unknown", i18n.T(w.Secure[0].Err), fix, !w.Secure[0].NotHTTP)
+				gap(i18n.T("website"), "unknown", reason, fix, !w.Secure[0].NotHTTP)
 			}
 			if w.PlainState == facts.Unknown {
 				gap(i18n.T("redirect from HTTP"), "unknown", i18n.T(w.Note), again, true)

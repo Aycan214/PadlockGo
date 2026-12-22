@@ -54,6 +54,23 @@ func (e *eval) protocol() {
 	}
 }
 
+// browserSuites are the TLS 1.2 suites in the ClientHello of Edge 159 and
+// Firefox 153, recorded in December 2026, and 0xc009 from older ones.
+var browserSuites = []uint16{
+	0xc02b, 0xc02f, 0xc02c, 0xc030, 0xcca9, 0xcca8, // ECDHE with GCM or ChaCha20
+	0xc009, 0xc00a, 0xc013, 0xc014, // ECDHE with CBC and SHA-1
+	0x009c, 0x009d, 0x002f, 0x0035, // RSA
+}
+
+// noBrowser: a website whose TLS 1.2 ciphers are known and strange to browsers.
+func (e *eval) noBrowser() bool {
+	t := e.h.TLS
+	known := t.Suites[tlswire.TLS12]
+	return e.h.Web != nil && len(e.h.Gaps) == 0 && len(known) > 0 &&
+		t.Versions[tlswire.TLS12] == facts.Yes && t.Versions[tlswire.TLS13] == facts.No &&
+		!slices.ContainsFunc(known, func(id uint16) bool { return slices.Contains(browserSuites, id) })
+}
+
 func (e *eval) cipher() {
 	t := e.h.TLS
 	var broken, triple, static, dhe []string
@@ -82,6 +99,10 @@ func (e *eval) cipher() {
 				put(&dhe)
 			}
 		}
+	}
+	if e.noBrowser() {
+		f := e.add("cipher.legacy-only", "", i18n.Tf("It accepts only %s.", some(suiteNames(t.Suites[tlswire.TLS12]), 6)))
+		f.Clients = []string{"Chrome", "Edge", "Firefox"}
 	}
 	if len(broken) > 0 {
 		e.add("cipher.broken", "", i18n.Tf("Accepted: %s.", some(broken, 6)))

@@ -4,7 +4,7 @@
 
 First version.
 
-- 60 rules for certificates, browser trust, renewal, protocols, ciphers, HTTPS and
+- 61 rules for certificates, browser trust, renewal, protocols, ciphers, HTTPS and
   HSTS, DNS and the consistency of several servers.
 - A calendar of the days on which something stops working, and `--at` to look at
   any other day.

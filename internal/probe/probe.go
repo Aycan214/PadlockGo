@@ -468,7 +468,7 @@ func (s *session) first(ctx context.Context) (srv facts.Server, web *facts.Web, 
 			s.addChain(chain)
 			srv.Chain = chain
 			if web != nil {
-				web.Secure = []facts.Hop{{URL: "https://" + s.hostPort("https", s.target.Port) + "/", Err: tlsError(h.err)}}
+				web.Secure = []facts.Hop{{URL: "https://" + s.hostPort("https", s.target.Port) + "/", Err: tlsError(h.err), OldTLS: true}}
 			}
 			return srv, web, true
 		}

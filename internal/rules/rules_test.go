@@ -126,6 +126,12 @@ func (w *world) noTLS() {
 	w.h.Web = &facts.Web{PlainState: facts.Yes, Plain: []facts.Hop{{URL: "http://" + host + "/", Status: 200}}}
 }
 
+// oldSuites leaves TLS 1.2 with these ciphers.
+func (w *world) oldSuites(ids ...uint16) {
+	w.h.TLS.Versions[tlswire.TLS13] = facts.No
+	w.h.TLS.Suites = map[uint16][]uint16{tlswire.TLS12: ids}
+}
+
 func (w *world) plainOnly(scheme string, port int) {
 	w.noTLS()
 	w.h.Target.Scheme, w.h.Target.Port = scheme, port
@@ -563,6 +569,20 @@ var examples = map[string]struct{ hit, miss []example }{
 	"cipher.broken": {
 		hit:  []example{{"RC4", high_, func(w *world) { w.h.TLS.Suites[tlswire.TLS12] = []uint16{gcm, rc4} }}},
 		miss: []example{{"CBC", 0, func(w *world) { w.h.TLS.Suites[tlswire.TLS12] = []uint16{gcm, cbc} }}},
+	},
+	"cipher.legacy-only": {
+		hit: []example{
+			{"only DHE", critical_, func(w *world) { w.oldSuites(0x009e, 0x009f) }},
+			{"only CBC with SHA-2", critical_, func(w *world) { w.oldSuites(0xc027, 0xc028, 0x003c) }},
+		},
+		miss: []example{
+			{"RSA is old, but browsers still have it", 0, func(w *world) { w.oldSuites(0x009e, 0x009c) }},
+			{"ECDHE with CBC", 0, func(w *world) { w.oldSuites(0x009e, 0xc013) }},
+			{"TLS 1.3 saves it", 0, func(w *world) { w.oldSuites(0x009e); w.h.TLS.Versions[tlswire.TLS13] = facts.Yes }},
+			{"TLS 1.3 unclear", 0, func(w *world) { w.oldSuites(0x009e); w.h.TLS.Versions[tlswire.TLS13] = facts.Unknown }},
+			{"the list is not complete", 0, func(w *world) { w.oldSuites(0x009e); w.h.Gaps = []facts.Gap{{What: "TLS 1.2 ciphers"}} }},
+			{"no website", 0, func(w *world) { w.oldSuites(0x009e); w.h.Web = nil }},
+		},
 	},
 	"cipher.3des": {
 		hit:  []example{{"in TLS 1.0", medium_, func(w *world) { w.h.TLS.Suites[tlswire.TLS10] = []uint16{des3} }}},

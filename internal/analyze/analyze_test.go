@@ -27,6 +27,7 @@ import (
 	"github.com/Aycan214/certgate/internal/facts"
 	"github.com/Aycan214/certgate/internal/i18n"
 	"github.com/Aycan214/certgate/internal/probe"
+	"github.com/Aycan214/certgate/internal/rules"
 	"github.com/Aycan214/certgate/internal/scanner"
 	"github.com/Aycan214/certgate/internal/testpki"
 )
@@ -288,6 +289,29 @@ func TestUnreachable(t *testing.T) {
 	o.StrictHosts = true
 	if rep = scan(t, o); len(rep.Gaps()) != 1 {
 		t.Errorf("--strict-hosts: %+v", rep.Coverage)
+	}
+}
+
+// A page behind outdated ciphers is not "maybe no website".
+func TestWhyThePageIsMissing(t *testing.T) {
+	for _, c := range []struct {
+		hop    facts.Hop
+		fix    string
+		counts bool
+	}{
+		{facts.Hop{Err: "handshake failure", OldTLS: true}, "Fix the findings", true},
+		{facts.Hop{Err: "no HTTP answer in time", NoConn: true}, "Run certgate again", true},
+		{facts.Hop{Err: "the answer is not HTTP", NotHTTP: true}, "If this is not a website", false},
+	} {
+		r := &run{Options: &Options{}, rep: &scanner.Report{}}
+		h := &rules.Host{Endpoint: &facts.Endpoint{Status: facts.StatusOK, TLS: &facts.TLS{}, Target: facts.Target{Scheme: "https", Host: "example.com", Port: 443}}}
+		h.Web = &facts.Web{Secure: []facts.Hop{c.hop}}
+		r.hosts = []*rules.Host{h}
+		r.coverage()
+		gaps := r.rep.Coverage.NotChecked
+		if len(gaps) != 1 || !strings.HasPrefix(gaps[0].Fix, c.fix) || gaps[0].Counts != c.counts || !strings.Contains(gaps[0].Reason, c.hop.Err) {
+			t.Errorf("%+v: %+v", c.hop, gaps)
+		}
 	}
 }
 

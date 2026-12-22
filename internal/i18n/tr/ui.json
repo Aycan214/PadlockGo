@@ -112,6 +112,8 @@
     "INCOMPLETE": "EKSİK",
     "INFO": "BİLGİ",
     "If the port speaks another protocol, name it, for example smtp://host:25. Otherwise switch TLS on for it.": "Port başka bir protokol konuşuyorsa adını yazın, örneğin smtp://sunucu:25. Değilse bu port için TLS'i açın.",
+    "a current TLS client can't open the page (%s)": "güncel bir TLS istemcisi sayfayı açamıyor (%s)",
+    "Fix the findings on the certificate, protocols and ciphers first; then redirects and HSTS can be checked too.": "Önce sertifika, protokol ve şifre bulgularını düzeltin; sonra yönlendirme ve HSTS de kontrol edilebilir.",
     "If this is not a website, name its protocol, for example tls://host:port.": "Bu bir web sitesi değilse protokolünü yazın, örneğin tls://sunucu:port.",
     "Issued by %s, which no root store contains.": "Düzenleyen %s; hiçbir kök listesinde yok.",
     "Issued on %s for %d days; the limit on that day was %d.": "%s tarihinde %d gün için düzenlenmiş; o günkü sınır %d gündü.",

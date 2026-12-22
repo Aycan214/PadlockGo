@@ -155,6 +155,11 @@
       "description": "Ne TLS 1.2 ne TLS 1.3 sunuyor. Güncel tarayıcılar hiç bağlanamaz.",
       "remediation": "TLS kütüphanesini güncelleyin ya da sunucunun önüne güncel bir ters vekil (reverse proxy) koyun."
     },
+    "cipher.legacy-only": {
+      "title": "Sunucuda tarayıcıların kabul ettiği hiçbir şifre yok",
+      "description": "Chrome, Edge ve Firefox bu sunucunun şifrelerinin hiçbirini artık bilmiyor; ziyaretçi yalnızca bir hata sayfası görür. Komut satırı araçları çoğu zaman hâlâ bağlandığı için bu fark edilmez.",
+      "remediation": "AES-GCM ve ChaCha20-Poly1305 kullanan ECDHE şifrelerini ve TLS 1.3'ü açın."
+    },
     "protocol.no-starttls": {
       "title": "Hizmette şifreleme yok",
       "description": "Sunucu kendi protokolünü konuşuyor ama TLS'e geçiş sunmuyor. Parolalar ve içerik yolda okunabilir ve değiştirilebilir.",
