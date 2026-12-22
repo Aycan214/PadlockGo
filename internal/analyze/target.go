@@ -19,7 +19,7 @@ import (
 )
 
 // Schemes are the protocols a target may name.
-var Schemes = []string{"https", "tls", "smtp", "submission", "lmtp", "imap", "pop3", "sieve", "nntp", "ftp", "ldap", "xmpp", "xmpp-server", "rdp", "postgres"}
+var Schemes = []string{"https", "tls", "smtp", "submission", "lmtp", "imap", "pop3", "sieve", "nntp", "ftp", "ldap", "xmpp", "xmpp-server", "rdp", "postgres", "irc"}
 
 // noMySQL: a check would lock its own address out, together with every
 // application behind the same address.

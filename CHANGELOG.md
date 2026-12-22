@@ -15,8 +15,8 @@ First version. The tool was called certgate while it was being written.
 - A calendar of the days on which something stops working, and `--at` to look at
   any other day.
 - Finds the hosts of a domain in the public certificate logs.
-- STARTTLS for mail (SMTP, LMTP, IMAP, POP3, Sieve), NNTP, FTP, LDAP, XMPP, RDP
-  and PostgreSQL.
+- STARTTLS for mail (SMTP, LMTP, IMAP, POP3, Sieve), NNTP, FTP, LDAP, XMPP, IRC,
+  RDP and PostgreSQL.
 - Reports in the terminal and as JSON, SARIF, Markdown, JUnit, HTML, GitLab Code
   Quality, GitHub annotations and SVG badge, in English and Turkish.
 - GitHub Action, config file, baseline and ignore entries with an end date.

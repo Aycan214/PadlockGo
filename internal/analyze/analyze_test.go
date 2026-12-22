@@ -538,6 +538,8 @@ func TestParseTarget(t *testing.T) {
 		"ldap://dc.example.com":           "ldap://dc.example.com:389",
 		"rdp://office.example.com:3390":   "rdp://office.example.com:3390",
 		"xmpp-server://chat.example.com":  "xmpp-server://chat.example.com:5269",
+		"irc://irc.example.com":           "irc://irc.example.com:6667",
+		"ircs://irc.example.com":          "tls://irc.example.com:6697",
 		"imaps://mail.example.com":        "tls://mail.example.com:993",
 		"ldaps://dc.example.com:3269":     "tls://dc.example.com:3269",
 		"tls://example.com:993":           "tls://example.com:993",

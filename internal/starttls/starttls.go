@@ -15,11 +15,11 @@ import (
 // Ports are the usual ports per scheme.
 var Ports = map[string]int{
 	"https": 443, "tls": 443, "smtp": 25, "submission": 587, "lmtp": 24, "imap": 143, "pop3": 110, "sieve": 4190, "nntp": 119, "ftp": 21,
-	"ldap": 389, "xmpp": 5222, "xmpp-server": 5269, "rdp": 3389, "postgres": 5432,
+	"ldap": 389, "xmpp": 5222, "xmpp-server": 5269, "rdp": 3389, "postgres": 5432, "irc": 6667,
 }
 
 // Direct are the schemes that speak TLS from the first byte, with their ports.
-var Direct = map[string]int{"smtps": 465, "imaps": 993, "pop3s": 995, "ldaps": 636, "ftps": 990}
+var Direct = map[string]int{"smtps": 465, "imaps": 993, "pop3s": 995, "ldaps": 636, "ftps": 990, "ircs": 6697}
 
 // Needed reports whether scheme starts in plain text.
 func Needed(scheme string) bool { return scheme != "https" && scheme != "tls" && Ports[scheme] != 0 }
@@ -112,6 +112,10 @@ func Start(conn net.Conn, scheme, host string) error {
 			return err
 		} else if !strings.HasPrefix(line, "OK") {
 			return ErrNotOffered
+		}
+	case "irc":
+		if err := c.irc(); err != nil {
+			return err
 		}
 	case "xmpp", "xmpp-server":
 		if err := c.xmpp(scheme, host); err != nil {

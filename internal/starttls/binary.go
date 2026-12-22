@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"slices"
 	"strings"
 
 	"github.com/Aycan214/padlockgo/internal/i18n"
@@ -53,6 +54,70 @@ func (c *talk) sieve() error {
 		}
 	}
 	return errors.New(i18n.T("the server's answer never ends"))
+}
+
+// irc asks for the capabilities first: some servers say nothing at all to a
+// STARTTLS they don't know. A server without CAP is just asked.
+func (c *talk) irc() error {
+	cmd, args, err := c.numeric("CAP LS", "CAP")
+	if err != nil {
+		return err
+	}
+	for more := cmd == "CAP"; more; {
+		// "* LS * :first part" continues, "* LS :last part" does not.
+		head, list, _ := strings.Cut(args, ":")
+		if slices.ContainsFunc(strings.Fields(list), func(s string) bool { return strings.EqualFold(s, "tls") }) {
+			break
+		}
+		if !strings.HasSuffix(strings.TrimSpace(head), "LS *") {
+			return ErrNotOffered
+		}
+		if _, args, err = c.numeric("", "CAP"); err != nil {
+			return err
+		}
+	}
+	switch cmd, _, err = c.numeric("STARTTLS", "670"); {
+	case err != nil:
+		return err
+	case cmd != "670":
+		return ErrNotOffered
+	}
+	return nil
+}
+
+// numeric sends cmd and waits for the message want or an error number. What
+// the server tells everybody at the start is skipped.
+func (c *talk) numeric(cmd, want string) (got, args string, err error) {
+	if cmd != "" {
+		if err := c.send(cmd); err != nil {
+			return "", "", err
+		}
+	}
+	for range maxLines {
+		line, err := c.line()
+		if err != nil {
+			return "", "", err
+		}
+		rest := line
+		if strings.HasPrefix(rest, ":") {
+			_, rest, _ = strings.Cut(rest, " ")
+		}
+		got, args, _ := strings.Cut(rest, " ")
+		switch got = strings.ToUpper(got); {
+		case got == want, len(got) == 3 && (got[0] == '4' || got == "691") && strings.Trim(got, "0123456789") == "":
+			return got, args, nil
+		case got == "PING":
+			if err := c.send("PONG " + args); err != nil {
+				return "", "", err
+			}
+		case got == "ERROR":
+			return "", "", unexpected(line)
+		case got == "NOTICE", got == "CAP", len(got) == 3 && strings.Trim(got, "0123456789") == "":
+		default:
+			return "", "", not("IRC")
+		}
+	}
+	return "", "", errors.New(i18n.T("the server's answer never ends"))
 }
 
 // xmpp opens a stream (RFC 6120, section 5) and asks for TLS in it.
