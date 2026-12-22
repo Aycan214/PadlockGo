@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -300,6 +301,55 @@ func TestServerNamesStayWhole(t *testing.T) {
 				t.Errorf("%d columns wide: %s", n, l)
 			}
 		}
+	}
+}
+
+// The terminal names only the clients that stay out, the current ones first,
+// and servers with the same answer share a line. HTML and JSON have them all.
+func TestClients(t *testing.T) {
+	r := sample()
+	server := func(host string, out ...string) scanner.Endpoint {
+		e := scanner.Endpoint{URL: "https://" + host + ":443", Protocols: map[string]string{"TLS 1.2": "yes"}, Certificate: &scanner.CertInfo{Key: "RSA 2048", Issuer: "CN=x", DaysLeft: 41}}
+		for _, c := range []scanner.Client{{Name: "Windows 7", Year: 2009}, {Name: "Windows 11", Year: 2021}, {Name: "Java 8 (2018)", Year: 2018}, {Name: "Safari", Year: 2019, Connects: "unknown", Reason: "not documented"}} {
+			if c.Connects == "" {
+				c.Connects, c.Version = "yes", "TLS 1.2"
+				if slices.Contains(out, c.Name) {
+					c.Connects, c.Version, c.Reason = "no", "", "no cipher in common"
+				}
+			}
+			e.Clients = append(e.Clients, c)
+		}
+		return e
+	}
+	r.Endpoints = []scanner.Endpoint{server("a.example.com", "Windows 7", "Windows 11"), server("b.example.com"), server("c.example.com", "Windows 7", "Windows 11"), server("d.example.com", "Java 8 (2018)")}
+	var term bytes.Buffer
+	RenderTerminal(&term, theme.New(lipgloss.NewRenderer(&term)), r, noGates, TerminalOptions{Width: 120})
+	tail := regexp.MustCompile(` +\n`)
+	text := tail.ReplaceAllString(term.String(), "\n")
+	for _, want := range []string{"Who can't connect", "a.example.com, c.example.com: Windows 11, Windows 7 (2009)", "d.example.com: Java 8 (2018)\n"} {
+		if !strings.Contains(text, want) {
+			t.Errorf("no %q in\n%s", want, text)
+		}
+	}
+	_, part, _ := strings.Cut(text, "Who can't connect\n")
+	part, _, _ = strings.Cut(part, "\n\n")
+	if strings.Contains(part, "b.example.com") || strings.Contains(part, "Safari") {
+		t.Errorf("only what is certain belongs here:\n%s", text)
+	}
+	r.Endpoints = r.Endpoints[:1]
+	term.Reset()
+	RenderTerminal(&term, theme.New(lipgloss.NewRenderer(&term)), r, noGates, TerminalOptions{Width: 120})
+	if !strings.Contains(tail.ReplaceAllString(term.String(), "\n"), "   Windows 11, Windows 7 (2009)\n") {
+		t.Errorf("one server needs no name:\n%s", term.String())
+	}
+	page := render(t, "html", r, noGates)
+	for _, want := range []string{"Windows 7", "no cipher in common", "Safari", "not documented", "1 of 4 clients can connect"} {
+		if !strings.Contains(page, want) {
+			t.Errorf("no %q in the page", want)
+		}
+	}
+	if !strings.Contains(render(t, "json", r, noGates), `"connects": "unknown"`) {
+		t.Error("the table is not in the JSON report")
 	}
 }
 

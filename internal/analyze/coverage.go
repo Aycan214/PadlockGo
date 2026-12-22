@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"slices"
 
+	"github.com/Aycan214/padlockgo/internal/clients"
 	"github.com/Aycan214/padlockgo/internal/facts"
 	"github.com/Aycan214/padlockgo/internal/i18n"
 	"github.com/Aycan214/padlockgo/internal/probe"
@@ -158,6 +159,13 @@ func (r *run) endpoint(h *rules.Host) scanner.Endpoint {
 		e.Partial = t.Partial
 		for _, g := range t.Groups {
 			e.Groups = append(e.Groups, tlswire.LookupGroup(g).Name)
+		}
+		for _, c := range clients.Check(t, h.Target.HTTP(), !t.Partial && len(h.Gaps) == 0) {
+			row := scanner.Client{Name: c.Name, Year: c.Year, Connects: fmtState(c.State), Reason: c.Reason}
+			if c.State == facts.Yes {
+				row.Version = tlswire.VersionName(c.Version)
+			}
+			e.Clients = append(e.Clients, row)
 		}
 	}
 	if w := h.Web; w != nil && len(w.Secure) > 0 && len(w.Secure[0].HSTS) > 0 {

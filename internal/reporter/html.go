@@ -590,7 +590,15 @@ const htmlTemplate = `<!DOCTYPE html>
         {{if .Groups}}<div class="kv"><span class="label">{{t "Key exchange groups"}}</span><span class="mono">{{join .Groups}}</span></div>{{end}}
         {{if .HSTS}}<div class="kv"><span class="label">HSTS</span><span class="mono">{{.HSTS}}</span></div>{{end}}
         {{if .Addresses}}<div class="kv"><span class="label">{{t "Addresses"}}</span><span class="mono">{{join .Addresses}}</span></div>{{end}}
-      </div></div>
+      </div>
+      {{if .Clients}}<details class="mig"><summary><span class="chev">▸</span> {{tf "%d of %d clients can connect" .Connected (len .Clients)}}</summary>
+        <div class="body"><p class="muted" style="font-size:13px">{{t "Worked out from the versions, ciphers and curves above, without another connection. Whether a client also trusts the certificate is a separate question. Windows stands for programs that use its own TLS, such as Outlook and .NET; Android for its apps."}}</p>
+        <div style="overflow-x:auto"><table>
+          <thead><tr><th>{{t "Client"}}</th><th>{{t "Year"}}</th><th>{{t "Connects"}}</th></tr></thead>
+          <tbody>{{range .Clients}}<tr><td>{{.Name}}</td><td>{{.Year}}</td><td>{{if eq .Connects "yes"}}<span class="ok">✓</span> {{.Version}}{{else if eq .Connects "no"}}<span class="err">✗</span> {{.Reason}}{{else}}? <span class="muted">{{.Reason}}</span>{{end}}</td></tr>{{end}}</tbody>
+        </table></div></div>
+      </details>{{end}}
+      </div>
     </details>
     {{end}}
   </div>

@@ -123,6 +123,19 @@ func (s Suite) ForwardSecret() bool {
 	return false
 }
 
+// Since is the oldest version that can use the suite.
+func (s Suite) Since() uint16 {
+	switch {
+	case s.Kx == "TLS13":
+		return TLS13
+	case s.AEAD, strings.HasSuffix(s.Name, "_SHA256"), strings.HasSuffix(s.Name, "_SHA384"):
+		return TLS12
+	case strings.HasPrefix(s.Kx, "ECDH"):
+		return TLS10
+	}
+	return SSL30
+}
+
 // probeable suites are the ones a server can pick for a client it doesn't
 // know: PSK, SRP and Kerberos need a shared secret first.
 func (s Suite) probeable() bool {

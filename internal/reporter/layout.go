@@ -227,6 +227,53 @@ func Servers(rep *scanner.Report) []Server {
 	return out
 }
 
+// Out are servers that the same programs can't connect to.
+type Out struct {
+	Where, Clients []string
+}
+
+// LeftOut names the programs that certainly can't connect, the newest first.
+func LeftOut(rep *scanner.Report) []Out {
+	var out []Out
+	for _, s := range Servers(rep) {
+		no := slices.DeleteFunc(slices.Clone(s.Clients), func(c scanner.Client) bool { return c.Connects != "no" })
+		if len(no) == 0 {
+			continue
+		}
+		slices.SortStableFunc(no, func(a, b scanner.Client) int { return cmp.Compare(b.Year, a.Year) })
+		var names []string
+		for _, c := range no {
+			names = append(names, clientName(c))
+		}
+		i := slices.IndexFunc(out, func(o Out) bool { return slices.Equal(o.Clients, names) })
+		if i < 0 {
+			i, out = len(out), append(out, Out{Clients: names})
+		}
+		out[i].Where = append(out[i].Where, s.Name)
+	}
+	return out
+}
+
+// clientName adds the year to an old program, so nobody has to look up how
+// much it matters.
+func clientName(c scanner.Client) string {
+	if c.Year >= 2020 || strings.Contains(c.Name, "(") {
+		return c.Name
+	}
+	return fmt.Sprintf("%s (%d)", c.Name, c.Year)
+}
+
+// Connected counts the clients that can connect to the server.
+func (s Server) Connected() int {
+	n := 0
+	for _, c := range s.Clients {
+		if c.Connects == "yes" {
+			n++
+		}
+	}
+	return n
+}
+
 // versionList writes "SSL 3.0, TLS 1.0, 1.1"; a question mark stands behind a
 // version that got no clear answer.
 func versionList(protocols map[string]string) string {

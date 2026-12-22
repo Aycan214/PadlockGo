@@ -66,6 +66,7 @@ func RenderTerminal(w io.Writer, st theme.Styles, rep *scanner.Report, gates sca
 	renderReadiness(w, st, scanner.ComputeReadiness(rep), boxW)
 	fmt.Fprintln(w)
 	renderServers(w, st, rep, boxW)
+	renderClients(w, st, rep, boxW)
 	renderCalendar(w, st, rep, boxW)
 
 	shown, hidden := 0, 0
@@ -189,6 +190,30 @@ func renderServers(w io.Writer, st theme.Styles, rep *scanner.Report, boxW int) 
 		}
 		fmt.Fprintf(w, "   %s %s  %s%s  %s  %s\n", mark, st.Text.Render(fmt.Sprintf("%-*s", nameW, Truncate(s.Name, nameW))), st.Muted.Render(tls),
 			st.Muted.Render(fmt.Sprintf("%-*s", keyW, Truncate(s.Key, keyW))), st.Text.Render(fmt.Sprintf("%*s", expW, s.Expires)), st.Muted.Render(issuer))
+	}
+	fmt.Fprintln(w)
+}
+
+// renderClients names the programs that can't connect, once for all servers
+// with the same answer.
+func renderClients(w io.Writer, st theme.Styles, rep *scanner.Report, boxW int) {
+	const most = 3
+	out := LeftOut(rep)
+	if len(out) == 0 {
+		return
+	}
+	section(w, st, i18n.T("Who can't connect"))
+	body := st.NewStyle().PaddingLeft(3).Width(boxW)
+	for i, g := range out {
+		if i == most {
+			fmt.Fprintln(w, "   "+st.Muted.Render(i18n.Tf("and %d more; the HTML report shows all", len(out)-i)))
+			break
+		}
+		where := ""
+		if len(Servers(rep)) > 1 {
+			where = st.Text.Render(listed(g.Where, 4)) + st.Muted.Render(": ")
+		}
+		fmt.Fprintln(w, body.Render(where+st.Muted.Render(listed(g.Clients, 8))))
 	}
 	fmt.Fprintln(w)
 }

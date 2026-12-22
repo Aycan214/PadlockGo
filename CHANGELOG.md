@@ -22,6 +22,11 @@ First version. The tool was called certgate while it was being written.
   such a check plans for 5 connections and never opens more than 10. It reads the
   certificate, the versions and the kinds of weak ciphers, and lists the rest as not
   checked. Checking often, from a machine that never logs in, still gets it blocked.
+- Which clients can still connect: 23 of them, from Android 4.4, Windows 7 and Java 8 to
+  today's browsers. It is worked out from what was read anyway, without any more
+  connections. The terminal names those that can't, HTML and JSON have the whole table
+  with the reason. What a maker does not publish or the server did not show counts as
+  unknown. The sources are in `internal/clients/clients.json`.
 - Reports in the terminal and as JSON, SARIF, Markdown, JUnit, HTML, GitLab Code
   Quality, GitHub annotations and SVG badge, in English and Turkish.
 - GitHub Action, config file, baseline and ignore entries with an end date.

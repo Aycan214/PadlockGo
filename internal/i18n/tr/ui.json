@@ -423,6 +423,25 @@
     "Nothing to do: the certificate, the versions and the weak ciphers were checked. The server lists the rest itself: SHOW VARIABLES LIKE '%cipher%'.": "Yapılacak bir şey yok: sertifika, sürümler ve zayıf şifreler kontrol edildi. Gerisini sunucunun kendisi listeler: SHOW VARIABLES LIKE '%cipher%'.",
     "Run PadlockGo on a machine that may log in there. If the address is blocked, FLUSH HOSTS on the server frees it.": "PadlockGo'yu oraya giriş yapabilen bir makinede çalıştırın. Adres engellendiyse sunucuda FLUSH HOSTS engeli kaldırır.",
     "MySQL and MariaDB count connections that end without a login; this run added %d. At max_connect_errors (100 by default, so after about %d such runs) the server blocks the address of this machine, for every program on it, until somebody runs FLUSH HOSTS. A login from this address sets the count back to zero.": "MySQL ve MariaDB, giriş yapılmadan biten bağlantıları sayar; bu çalıştırma %d ekledi. Sayı max_connect_errors değerine ulaşınca (varsayılan 100, yani böyle yaklaşık %d çalıştırmadan sonra) sunucu bu makinenin adresini, üzerindeki bütün programlar için, biri FLUSH HOSTS çalıştırana kadar engeller. Bu adresten yapılan bir giriş sayacı sıfırlar.",
-    "post-quantum key exchange": "kuantum sonrası anahtar değişimi"
+    "post-quantum key exchange": "kuantum sonrası anahtar değişimi",
+    "%d of %d clients can connect": "Bağlanabilen istemci: %d / %d",
+    "Client": "İstemci",
+    "Connects": "Bağlantı",
+    "Who can't connect": "Kimler bağlanamıyor",
+    "Worked out from the versions, ciphers and curves above, without another connection. Whether a client also trusts the certificate is a separate question. Windows stands for programs that use its own TLS, such as Outlook and .NET; Android for its apps.": "Yukarıdaki sürüm, şifre ve eğrilerden hesaplandı, sunucuya ek bağlantı açılmadı. İstemcinin sertifikaya güvenip güvenmediği ayrı bir sorudur. Windows, kendi TLS'ini kullanan programlar demektir (Outlook ve .NET gibi); Android ise uygulamaları.",
+    "Year": "Yıl",
+    "it does not know keys of the type %s": "%s türündeki anahtarları tanımıyor",
+    "it takes no signature with SHA-1, which %s needs": "%s için gereken SHA-1 imzasını kabul etmiyor",
+    "no TLS version in common: it knows %s at most": "ortak TLS sürümü yok: en fazla %s biliyor",
+    "no TLS version in common: it needs %s or newer": "ortak TLS sürümü yok: en az %s istiyor",
+    "no cipher in common": "ortak şifre yok",
+    "no key exchange group in common": "ortak anahtar değişim grubu yok",
+    "not everything is known about the server": "sunucu hakkında her şey bilinmiyor",
+    "the Diffie-Hellman key is too short for it (%d bits)": "Diffie-Hellman anahtarı onun için çok kısa (%d bit)",
+    "the RSA key is too short for it (%d bits)": "RSA anahtarı onun için çok kısa (%d bit)",
+    "the maker does not document it": "üreticisi bunu belgelemiyor",
+    "it takes no Diffie-Hellman key of this size (%d bits)": "bu boydaki Diffie-Hellman anahtarını kabul etmiyor (%d bit)",
+    "the certificate chain is too long for it (%d KB)": "sertifika zinciri onun için çok uzun (%d KB)",
+    "the certificate could not be read": "sertifika okunamadı"
   }
 }

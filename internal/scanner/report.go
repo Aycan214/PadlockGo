@@ -105,6 +105,17 @@ type StoreTrust struct {
 	Reason string    `json:"reason,omitempty"`
 }
 
+// Client is one program in front of a server.
+type Client struct {
+	Name string `json:"name"`
+	// Year is when it came out.
+	Year     int    `json:"year"`
+	Connects string `json:"connects"` // yes, no or unknown
+	// Version is the TLS version they agree on.
+	Version string `json:"version,omitempty"`
+	Reason  string `json:"reason,omitempty"`
+}
+
 // Endpoint is one server that was looked at.
 type Endpoint struct {
 	URL       string   `json:"url"`
@@ -123,7 +134,10 @@ type Endpoint struct {
 	Chain       []string              `json:"chain,omitempty"`
 	Trust       map[string]StoreTrust `json:"trust,omitempty"`
 	HSTS        string                `json:"hsts,omitempty"`
-	Connections int                   `json:"connections"`
+	// Clients says which programs can set up a connection. It is worked out
+	// from the fields above; whether they trust the certificate is in Trust.
+	Clients     []Client `json:"clients,omitempty"`
+	Connections int      `json:"connections"`
 }
 
 // Break is a day on which visitors will start to see errors.

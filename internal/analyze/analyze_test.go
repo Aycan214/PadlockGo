@@ -164,6 +164,16 @@ func TestHealthy(t *testing.T) {
 	if len(rep.Checks) != len(scanner.AllCategories) {
 		t.Errorf("%+v", rep.Checks)
 	}
+	got := map[string]scanner.Client{}
+	for _, c := range e.Clients {
+		got[c.Name] = c
+	}
+	if c := got["Chrome 159"]; c.Connects != "yes" || c.Version != "TLS 1.3" || c.Reason != "" {
+		t.Errorf("Chrome: %+v", c)
+	}
+	if c := got["Windows 7"]; c.Connects != "no" || c.Year != 2009 || !strings.Contains(c.Reason, "TLS 1.0") {
+		t.Errorf("Windows 7: %+v", c)
+	}
 }
 
 // The missing intermediate is fetched from the address in the certificate, so
