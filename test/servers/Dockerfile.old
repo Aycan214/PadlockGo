@@ -1,0 +1,14 @@
+# OpenSSL 1.0.2 with everything that is switched off today: SSL 3.0, RC4,
+# EXPORT, NULL and anonymous suites, small Diffie-Hellman groups.
+FROM debian:bookworm-slim
+RUN apt-get update -qq && apt-get install -y -qq --no-install-recommends gcc make perl libc6-dev curl ca-certificates zlib1g-dev >/dev/null
+RUN curl -fsSL -o /tmp/o.tgz https://github.com/openssl/openssl/releases/download/OpenSSL_1_0_2u/openssl-1.0.2u.tar.gz \
+ && echo "ecd0c6ffb493dd06707d38b14bb4d8c2288bb7033735606569d8f90f89669d16  /tmp/o.tgz" | sha256sum -c \
+ && mkdir /src && tar xzf /tmp/o.tgz -C /src --strip-components=1
+WORKDIR /src
+RUN ./config --prefix=/opt/openssl --openssldir=/opt/openssl/ssl no-shared zlib enable-ssl3 enable-ssl3-method enable-weak-ssl-ciphers >/dev/null \
+ && make -j4 >/dev/null 2>&1 && make install_sw >/dev/null 2>&1
+ENV PATH=/opt/openssl/bin:$PATH
+WORKDIR /srv
+COPY old.sh /srv/run.sh
+CMD ["sh", "/srv/run.sh"]

@@ -1,0 +1,179 @@
+package probe
+
+import (
+	"context"
+	"os"
+	"slices"
+	"testing"
+	"time"
+
+	"github.com/Aycan214/certgate/internal/facts"
+	"github.com/Aycan214/certgate/internal/tlswire"
+)
+
+// These tests run against real OpenSSL servers, 1.0.2 and 3.5:
+//
+//	sh test/servers/servers.sh up && CERTGATE_DOCKER=1 go test ./internal/probe
+func dockerEndpoint(t *testing.T, port int) *facts.Endpoint {
+	t.Helper()
+	if os.Getenv("CERTGATE_DOCKER") == "" {
+		t.Skip("set CERTGATE_DOCKER=1 and run test/servers/servers.sh up")
+	}
+	t.Parallel()
+	p := New(5*time.Second, "certgate-test")
+	p.PlainPort = 1 // nothing there
+	e := p.Endpoint(context.Background(), facts.Target{Scheme: "tls", Host: "127.0.0.1", Port: port, Origin: facts.Given})
+	if e.Status != facts.StatusOK {
+		t.Fatalf("port %d: %s: %s", port, e.Status, e.Reason)
+	}
+	for _, g := range e.Gaps {
+		t.Errorf("port %d: gap %+v", port, g)
+	}
+	t.Logf("port %d: %d connections, versions %v, DH %d, curves %x, groups %x", port, e.Connections, e.TLS.Versions, e.TLS.DHBits, e.TLS.Curves12, e.TLS.Groups)
+	return e
+}
+
+func versions(t *testing.T, e *facts.Endpoint, want ...uint16) {
+	t.Helper()
+	for _, v := range []uint16{tlswire.SSL30, tlswire.TLS10, tlswire.TLS11, tlswire.TLS12, tlswire.TLS13} {
+		state := facts.No
+		if slices.Contains(want, v) {
+			state = facts.Yes
+		}
+		if e.TLS.Versions[v] != state {
+			t.Errorf("%s: %s, want %s", tlswire.VersionName(v), e.TLS.Versions[v], state)
+		}
+	}
+}
+
+func names(ids []uint16) []string {
+	var out []string
+	for _, id := range ids {
+		out = append(out, tlswire.Lookup(id).Name)
+	}
+	return out
+}
+
+func TestOpenSSL102Everything(t *testing.T) {
+	e := dockerEndpoint(t, 4001)
+	versions(t, e, tlswire.SSL30, tlswire.TLS10, tlswire.TLS11, tlswire.TLS12)
+	got := e.TLS.Suites[tlswire.TLS12]
+	t.Logf("%d suites: %v", len(got), names(got))
+	kinds := map[string]bool{}
+	for _, id := range got {
+		s := tlswire.Lookup(id)
+		kinds[s.Enc], kinds[s.Kx] = true, true
+		if s.Export {
+			kinds["EXPORT"] = true
+		}
+	}
+	for _, k := range []string{"NULL", "RC4", "DES", "3DES", "EXPORT", "DH_anon", "ECDH_anon", "RSA", "DHE", "ECDHE"} {
+		if !kinds[k] {
+			t.Errorf("%s was not found", k)
+		}
+	}
+	if e.TLS.DHBits == 0 || e.TLS.DHBits > 1024 {
+		t.Errorf("DH bits: %d", e.TLS.DHBits)
+	}
+	if e.TLS.Compression != facts.Yes {
+		t.Errorf("compression: %s", e.TLS.Compression)
+	}
+	if e.TLS.SecureReneg != facts.Yes {
+		t.Errorf("secure renegotiation: %s", e.TLS.SecureReneg)
+	}
+}
+
+func TestOpenSSL102SSL3Only(t *testing.T) {
+	e := dockerEndpoint(t, 4002)
+	versions(t, e, tlswire.SSL30)
+	if e.Leaf() == nil || e.Leaf().Subject.CommonName != "old.test" {
+		t.Errorf("the certificate of an SSL 3.0 server was not read: %+v", e.TLS.Chains)
+	}
+}
+
+func TestOpenSSL102StaticRSA(t *testing.T) {
+	e := dockerEndpoint(t, 4003)
+	versions(t, e, tlswire.TLS10)
+	got := e.TLS.Suites[tlswire.TLS10]
+	slices.Sort(got)
+	if !slices.Equal(got, []uint16{0x000a, 0x002f}) {
+		t.Errorf("suites: %v", names(got))
+	}
+}
+
+func TestOpenSSL102DHE(t *testing.T) {
+	e := dockerEndpoint(t, 4004)
+	versions(t, e, tlswire.TLS12)
+	if e.TLS.DHBits != 2048 || !slices.Equal(e.TLS.Suites[tlswire.TLS12], []uint16{0x009e}) {
+		t.Errorf("DH %d, suites %v", e.TLS.DHBits, names(e.TLS.Suites[tlswire.TLS12]))
+	}
+	if e.Leaf() == nil {
+		t.Error("crypto/tls has no DHE; the certificate must come from the raw answer")
+	}
+}
+
+func TestOpenSSL102SmallKey(t *testing.T) {
+	e := dockerEndpoint(t, 4005)
+	versions(t, e, tlswire.TLS10, tlswire.TLS11, tlswire.TLS12)
+	if e.Leaf() == nil || e.Leaf().SignatureAlgorithm.String() != "SHA1-RSA" {
+		t.Errorf("leaf: %+v", e.TLS.Chains)
+	}
+}
+
+func TestOpenSSL102ExportOnly(t *testing.T) {
+	e := dockerEndpoint(t, 4006)
+	versions(t, e, tlswire.TLS12)
+	for _, id := range e.TLS.Suites[tlswire.TLS12] {
+		if !tlswire.Lookup(id).Export {
+			t.Errorf("%s is not EXPORT", tlswire.Lookup(id).Name)
+		}
+	}
+	// With a 1024-bit group OpenSSL offers no EXPORT suite with DHE, so the
+	// three with a temporary RSA key remain (checked with its own s_client).
+	if got := e.TLS.Suites[tlswire.TLS12]; len(got) != 3 {
+		t.Errorf("suites %v", names(got))
+	}
+}
+
+func TestOpenSSL35Defaults(t *testing.T) {
+	e := dockerEndpoint(t, 5001)
+	versions(t, e, tlswire.TLS12, tlswire.TLS13)
+	if e.TLS.PostQuantum != facts.Yes || !slices.Contains(e.TLS.Groups, 0x11ec) || !slices.Contains(e.TLS.Groups, 0x001d) {
+		t.Errorf("groups: %x", e.TLS.Groups)
+	}
+	if !slices.Equal(e.TLS.Suites[tlswire.TLS13], []uint16{0x1301, 0x1302, 0x1303}) && len(e.TLS.Suites[tlswire.TLS13]) != 3 {
+		t.Errorf("TLS 1.3 suites: %v", names(e.TLS.Suites[tlswire.TLS13]))
+	}
+	if len(e.TLS.Chains) != 2 {
+		t.Errorf("the server has an ECDSA and an RSA certificate, seen: %d", len(e.TLS.Chains))
+	}
+	t.Logf("suites: %v", names(e.TLS.Suites[tlswire.TLS12]))
+}
+
+func TestOpenSSL35Only13(t *testing.T) {
+	versions(t, dockerEndpoint(t, 5002), tlswire.TLS13)
+}
+
+func TestOpenSSL35NoPostQuantum(t *testing.T) {
+	e := dockerEndpoint(t, 5003)
+	versions(t, e, tlswire.TLS13)
+	if e.TLS.PostQuantum != facts.No || !slices.Equal(e.TLS.Groups, []uint16{0x001d, 0x0017}) {
+		t.Errorf("post-quantum %s, groups %x", e.TLS.PostQuantum, e.TLS.Groups)
+	}
+}
+
+func TestOpenSSL35CBCOnly(t *testing.T) {
+	e := dockerEndpoint(t, 5004)
+	versions(t, e, tlswire.TLS12)
+	if !slices.Equal(e.TLS.Suites[tlswire.TLS12], []uint16{0xc013}) {
+		t.Errorf("suites: %v", names(e.TLS.Suites[tlswire.TLS12]))
+	}
+}
+
+func TestOpenSSL35OneSuiteOneGroup(t *testing.T) {
+	e := dockerEndpoint(t, 5005)
+	versions(t, e, tlswire.TLS13)
+	if !slices.Equal(e.TLS.Suites[tlswire.TLS13], []uint16{0x1302}) || !slices.Equal(e.TLS.Groups, []uint16{0x11ec}) {
+		t.Errorf("suites %v, groups %x", names(e.TLS.Suites[tlswire.TLS13]), e.TLS.Groups)
+	}
+}

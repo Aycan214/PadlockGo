@@ -1,0 +1,6 @@
+# OpenSSL 3.5 as Debian ships it: TLS 1.3, ML-KEM, two certificates at once.
+FROM debian:trixie-slim
+RUN apt-get update -qq && apt-get install -y -qq --no-install-recommends openssl >/dev/null
+WORKDIR /srv
+COPY new.sh /srv/run.sh
+CMD ["sh", "/srv/run.sh"]

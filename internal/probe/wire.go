@@ -1,0 +1,297 @@
+package probe
+
+import (
+	"context"
+	"slices"
+	"time"
+
+	"github.com/Aycan214/certgate/internal/facts"
+	"github.com/Aycan214/certgate/internal/tlswire"
+)
+
+// commonSuites are the TLS 1.0–1.2 suites that real servers use, weak ones
+// included. Some old servers fail on a hello with more than 128 suites, so
+// the exotic ones are asked about separately.
+var commonSuites, exoticSuites = func() (common, exotic []uint16) {
+	for _, id := range append(tlswire.OtherSuites(), tlswire.WeakSuites()...) {
+		s := tlswire.Lookup(id)
+		usual := s.Auth == "RSA" || s.Auth == "ECDSA" && s.Kx == "ECDHE" || s.Auth == "anon"
+		switch s.Enc {
+		case "AES", "CHACHA20", "3DES", "RC4", "CAMELLIA", "DES", "RC2", "NULL", "SEED":
+		default:
+			usual = false
+		}
+		if usual && s.Kx != "DH" && s.Kx != "ECDH" {
+			common = append(common, id)
+		} else {
+			exotic = append(exotic, id)
+		}
+	}
+	return common, exotic
+}()
+
+// hello offers version with every common suite.
+func (s *session) hello(version uint16) tlswire.Hello {
+	h := tlswire.Hello{Version: version, ServerName: s.sni()}
+	switch version {
+	case tlswire.TLS13:
+		h.Suites, h.Groups = tlswire.Suites13, tlswire.Groups13()
+	case tlswire.SSL30:
+		h.Suites = commonSuites
+		h.Compression = true
+	default:
+		h.Suites, h.Groups = commonSuites, tlswire.Groups12()
+		h.Compression = true
+	}
+	return h
+}
+
+func (s *session) ask(ctx context.Context, h tlswire.Hello) (tlswire.Reply, error) {
+	c, err := s.dial(ctx, s.addr, s.target.Port, false)
+	if err != nil {
+		return tlswire.Reply{}, err
+	}
+	defer c.Close()
+	return tlswire.Ask(c, h, time.Now().Add(s.Timeout))
+}
+
+// control repeats a hello that worked before. If the server still accepts it,
+// a dropped connection meant "no"; if not, nothing can be concluded.
+func (s *session) control(ctx context.Context) bool {
+	s.mu.Lock()
+	base := s.base
+	s.mu.Unlock()
+	if base == nil {
+		return false
+	}
+	r, err := s.ask(ctx, *base)
+	return err == nil && r.Outcome == tlswire.Accepted
+}
+
+// offer asks one question and settles an unclear answer. reason explains
+// Unknown.
+func (s *session) offer(ctx context.Context, h tlswire.Hello) (r tlswire.Reply, state facts.State, reason string) {
+	if int(s.conns.Load()) >= s.MaxConns {
+		return r, facts.Unknown, "certgate stopped after its limit of connections to one server"
+	}
+	for try := range 2 {
+		if ctx.Err() != nil {
+			return r, facts.Unknown, "the run was interrupted"
+		}
+		if try > 0 {
+			select { // give a rate limit time to pass
+			case <-time.After(time.Second):
+			case <-ctx.Done():
+			}
+		}
+		var err error
+		if r, err = s.ask(ctx, h); err != nil {
+			reason = dialError(err)
+			continue
+		}
+		switch r.Outcome {
+		case tlswire.Accepted:
+			return r, facts.Yes, ""
+		case tlswire.Refused, tlswire.NotTLS:
+			return r, facts.No, ""
+		}
+		s.mu.Lock()
+		usual := s.drops >= 2
+		s.mu.Unlock()
+		// Once the server has shown twice that it says no by hanging up, one
+		// more control at the end of the check is enough.
+		if usual && r.Outcome == tlswire.Dropped || s.control(ctx) {
+			s.mu.Lock()
+			s.drops++
+			s.mu.Unlock()
+			return r, facts.No, ""
+		}
+		reason = "the server stopped answering while it was being checked"
+	}
+	return r, facts.Unknown, reason
+}
+
+// modern asks about TLS 1.3: each round names the server's preferred suite
+// and group among those it has not named yet.
+func (s *session) modern(ctx context.Context) {
+	suites, groups := slices.Clone(tlswire.Suites13), tlswire.Groups13()
+	var gotSuites, gotGroups []uint16
+	doneSuites, doneGroups := false, false
+	for !doneSuites || !doneGroups {
+		h := s.hello(tlswire.TLS13)
+		if !doneSuites {
+			h.Suites = suites
+		}
+		if !doneGroups {
+			h.Groups = groups
+		}
+		r, state, reason := s.offer(ctx, h)
+		if state == facts.Unknown {
+			s.gap("TLS 1.3", reason)
+			if len(gotSuites) == 0 {
+				s.setVersion(tlswire.TLS13, facts.Unknown)
+			}
+			break
+		}
+		if state == facts.No || r.Version != tlswire.TLS13 {
+			switch {
+			case len(gotSuites) == 0:
+				s.setVersion(tlswire.TLS13, facts.No)
+				return
+			case !doneSuites && !doneGroups:
+				// One of the two lists is used up; most servers have fewer
+				// suites than groups, so check the groups alone first.
+				doneSuites = true
+				h := s.hello(tlswire.TLS13)
+				h.Suites = suites
+				if r, state, _ := s.offer(ctx, h); state == facts.Yes && slices.Contains(suites, r.Suite) {
+					doneSuites, doneGroups = false, true
+					gotSuites = append(gotSuites, r.Suite)
+					suites = without(suites, r.Suite)
+				}
+			case !doneSuites:
+				doneSuites = true
+			default:
+				doneGroups = true
+			}
+			continue
+		}
+		s.setVersion(tlswire.TLS13, facts.Yes)
+		fresh := false
+		if !doneSuites && slices.Contains(suites, r.Suite) {
+			gotSuites, suites, fresh = append(gotSuites, r.Suite), without(suites, r.Suite), true
+		}
+		if !doneGroups && slices.Contains(groups, r.Group) {
+			gotGroups, groups, fresh = append(gotGroups, r.Group), without(groups, r.Group), true
+		}
+		doneSuites = doneSuites || len(suites) == 0
+		doneGroups = doneGroups || len(groups) == 0
+		if !fresh {
+			// It named something that was not offered; asking on would loop.
+			s.gap("TLS 1.3 groups", "the server does not follow the TLS 1.3 negotiation")
+			break
+		}
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.tls.Suites[tlswire.TLS13], s.tls.Groups = gotSuites, gotGroups
+	for _, g := range gotGroups {
+		if tlswire.LookupGroup(g).PostQuantum {
+			s.tls.PostQuantum = facts.Yes
+		}
+	}
+	if s.tls.PostQuantum != facts.Yes {
+		s.tls.PostQuantum = facts.No
+		if !doneGroups {
+			s.tls.PostQuantum = facts.Unknown
+		}
+	}
+}
+
+// legacy asks about TLS 1.2 and older.
+func (s *session) legacy(ctx context.Context) {
+	newest, known := true, map[uint16]bool{}
+	for _, v := range []uint16{tlswire.TLS12, tlswire.TLS11, tlswire.TLS10, tlswire.SSL30} {
+		r, state, reason := s.offer(ctx, s.hello(v))
+		if state == facts.Yes && r.Version != v {
+			state = facts.No // it answered with an older version
+		}
+		s.setVersion(v, state)
+		if state == facts.Unknown {
+			s.gap(tlswire.VersionName(v), reason)
+			continue
+		}
+		if state == facts.No {
+			continue
+		}
+		s.note(r)
+		found := []uint16{r.Suite}
+		rest := without(commonSuites, r.Suite)
+		if newest {
+			// The complete list, once: the versions of a server share it.
+			found = s.enumerate(ctx, v, found, rest)
+			found = s.enumerate(ctx, v, found, exoticSuites)
+			newest = false
+		} else {
+			// Older versions may still accept a weak suite of their own; those
+			// that a newer version already accepted say nothing new.
+			var weak []uint16
+			for _, id := range rest {
+				if c := tlswire.Lookup(id); !known[id] && (c.Broken() || c.Enc == "3DES") {
+					weak = append(weak, id)
+				}
+			}
+			found = s.enumerate(ctx, v, found, weak)
+		}
+		for _, id := range found {
+			known[id] = true
+		}
+		s.mu.Lock()
+		s.tls.Suites[v] = found
+		s.mu.Unlock()
+	}
+}
+
+// enumerate removes what the server picks until it refuses the rest.
+func (s *session) enumerate(ctx context.Context, version uint16, found, rest []uint16) []uint16 {
+	for len(rest) > 0 {
+		h := s.hello(version)
+		h.Suites = rest
+		r, state, reason := s.offer(ctx, h)
+		switch {
+		case state == facts.Unknown:
+			s.gap(tlswire.VersionName(version)+" ciphers", reason)
+			return found
+		case state == facts.No, r.Version != version:
+			return found
+		case !slices.Contains(rest, r.Suite):
+			s.gap(tlswire.VersionName(version)+" ciphers", "the server picks ciphers that were not offered")
+			return found
+		}
+		s.note(r)
+		found = append(found, r.Suite)
+		rest = without(rest, r.Suite)
+	}
+	return found
+}
+
+// note keeps what a TLS 1.2 (or older) answer shows besides the suite.
+func (s *session) note(r tlswire.Reply) {
+	if len(r.Certificates) > 0 {
+		s.addChain(facts.ParseChain(r.Certificates))
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	t := s.tls
+	if r.Compression != 0 {
+		t.Compression = facts.Yes
+	} else if t.Compression == facts.NotAsked {
+		t.Compression = facts.No
+	}
+	if r.SecureRenegotiation {
+		if t.SecureReneg == facts.NotAsked {
+			t.SecureReneg = facts.Yes
+		}
+	} else {
+		t.SecureReneg = facts.No
+	}
+	if r.DHBits > 0 && (t.DHBits == 0 || r.DHBits < t.DHBits) {
+		t.DHBits = r.DHBits
+	}
+	if r.Group != 0 && !slices.Contains(t.Curves12, r.Group) {
+		t.Curves12 = append(t.Curves12, r.Group)
+	}
+	t.NameWarning = t.NameWarning || r.NameWarning
+}
+
+func (s *session) setVersion(v uint16, state facts.State) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.tls.Versions[v] != facts.Yes {
+		s.tls.Versions[v] = state
+	}
+}
+
+func without(list []uint16, id uint16) []uint16 {
+	return slices.DeleteFunc(slices.Clone(list), func(x uint16) bool { return x == id })
+}

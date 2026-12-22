@@ -1,0 +1,508 @@
+// Package probe looks at one endpoint: which addresses it has, what TLS it
+// speaks, which certificates it sends and what its website answers. It only
+// collects facts and is gentle: two connections at a time, ordinary
+// handshakes, one GET request per page.
+package probe
+
+import (
+	"context"
+	"crypto/sha256"
+	"crypto/tls"
+	"crypto/x509"
+	"errors"
+	"fmt"
+	"io"
+	"net"
+	"net/netip"
+	"slices"
+	"strconv"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"syscall"
+	"time"
+
+	"github.com/Aycan214/certgate/internal/facts"
+	"github.com/Aycan214/certgate/internal/starttls"
+	"github.com/Aycan214/certgate/internal/tlswire"
+)
+
+// Prober checks endpoints. The zero value works; New sets the defaults.
+type Prober struct {
+	Timeout   time.Duration
+	UserAgent string
+	// PerHost is how many connections to one endpoint are open at a time.
+	PerHost int
+	// MaxConns ends the questions to an endpoint that accepts everything.
+	MaxConns int
+	// MaxAddrs is how many addresses of a name are compared.
+	MaxAddrs int
+	// PlainPort is where http:// is expected, 80 except in tests.
+	PlainPort int
+	// Lookup resolves a name, for tests.
+	Lookup func(ctx context.Context, host string) ([]netip.Addr, error)
+	// HaveIPv6 says whether this machine can reach IPv6 addresses.
+	HaveIPv6 bool
+}
+
+// New returns a Prober with the default limits.
+func New(timeout time.Duration, userAgent string) *Prober {
+	return &Prober{
+		Timeout: timeout, UserAgent: userAgent, PerHost: 2, MaxConns: 150, MaxAddrs: 8, PlainPort: 80,
+		Lookup: func(ctx context.Context, host string) ([]netip.Addr, error) {
+			return net.DefaultResolver.LookupNetIP(ctx, "ip", host)
+		},
+		HaveIPv6: haveIPv6(),
+	}
+}
+
+// haveIPv6 looks for a route; connecting a UDP socket sends nothing.
+func haveIPv6() bool {
+	c, err := net.Dial("udp6", "[2606:4700:4700::1111]:53")
+	if err != nil {
+		return false
+	}
+	defer c.Close()
+	addr, ok := c.LocalAddr().(*net.UDPAddr)
+	return ok && addr.IP.IsGlobalUnicast() && !addr.IP.IsPrivate()
+}
+
+// session is the check of one endpoint.
+type session struct {
+	*Prober
+	target facts.Target
+	addr   netip.Addr // the address that is examined in full
+	slots  chan struct{}
+	conns  atomic.Int32
+
+	mu sync.Mutex
+	// base is a hello this server accepts, to tell "no" from "gone".
+	base *tlswire.Hello
+	// drops counts the times a dropped connection proved to mean "no".
+	drops int
+	gaps  []facts.Gap
+	tls   *facts.TLS
+}
+
+// Endpoint examines t.
+func (p *Prober) Endpoint(ctx context.Context, t facts.Target) *facts.Endpoint {
+	e := &facts.Endpoint{Target: t, Status: facts.StatusOK}
+	addrs, err := p.resolve(ctx, t.Host)
+	if err != nil {
+		e.Status, e.Reason = dnsFailure(err)
+		return e
+	}
+	for _, a := range addrs {
+		if a.Is6() && !p.HaveIPv6 && !a.IsLoopback() {
+			e.SkippedAddresses = append(e.SkippedAddresses, a)
+			continue
+		}
+		e.Addresses = append(e.Addresses, a)
+	}
+	if len(e.Addresses) == 0 {
+		e.Status, e.Reason = facts.StatusFailed, "it only has IPv6 addresses and this machine has no IPv6"
+		return e
+	}
+	if len(e.Addresses) > p.MaxAddrs {
+		e.SkippedAddresses = append(e.SkippedAddresses, e.Addresses[p.MaxAddrs:]...)
+		e.Addresses = e.Addresses[:p.MaxAddrs]
+	}
+
+	s := &session{Prober: p, target: t, slots: make(chan struct{}, p.PerHost), tls: &facts.TLS{Versions: map[uint16]facts.State{}, Suites: map[uint16][]uint16{}}}
+	defer func() {
+		e.Connections = int(s.conns.Load())
+		e.Gaps = append(e.Gaps, s.gaps...)
+	}()
+
+	// The first address that answers is examined in full.
+	var web *facts.Web
+	examined := -1
+	for i, a := range e.Addresses {
+		s.addr = a
+		srv, w, ok := s.first(ctx)
+		e.Servers = append(e.Servers, srv)
+		web = w
+		if ok {
+			examined = i
+			break
+		}
+		if ctx.Err() != nil {
+			break
+		}
+	}
+	if examined < 0 {
+		e.Status, e.Reason = verdict(e.Servers)
+		if t.HTTP() && e.Status != facts.StatusFailed {
+			e.Web = &facts.Web{}
+			s.plain(ctx, e.Web)
+		}
+		return e
+	}
+	e.TLS = s.tls
+	e.Web = web
+
+	var wg sync.WaitGroup
+	wg.Go(func() { s.modern(ctx) })
+	wg.Go(func() { s.legacy(ctx) })
+	wg.Wait()
+	if s.drops > 0 && ctx.Err() == nil && !s.control(ctx) {
+		s.gap("TLS versions and ciphers", "the server stopped answering while it was being checked, so a dropped connection may not have been a refusal")
+	}
+
+	others := make([]facts.Server, len(e.Addresses)-examined-1)
+	for i, a := range e.Addresses[examined+1:] {
+		wg.Go(func() { others[i] = s.other(ctx, a) })
+	}
+	if t.HTTP() {
+		wg.Go(func() { s.plain(ctx, web) })
+	}
+	wg.Wait()
+	e.Servers = append(e.Servers, others...)
+	return e
+}
+
+func (p *Prober) resolve(ctx context.Context, host string) ([]netip.Addr, error) {
+	if ip, err := netip.ParseAddr(host); err == nil {
+		return []netip.Addr{ip}, nil
+	}
+	ctx, cancel := context.WithTimeout(ctx, p.Timeout)
+	defer cancel()
+	addrs, err := p.Lookup(ctx, host)
+	if err != nil {
+		return nil, err
+	}
+	for i := range addrs {
+		addrs[i] = addrs[i].Unmap()
+	}
+	// IPv4 first: every machine that runs certgate can reach it.
+	slices.SortStableFunc(addrs, func(a, b netip.Addr) int {
+		if a.Is4() != b.Is4() {
+			if a.Is4() {
+				return -1
+			}
+			return 1
+		}
+		return a.Compare(b)
+	})
+	return slices.Compact(addrs), nil
+}
+
+func dnsFailure(err error) (facts.Status, string) {
+	var de *net.DNSError
+	if errors.As(err, &de) && de.IsNotFound {
+		return facts.StatusNoDNS, "the name has no address in DNS"
+	}
+	if errors.As(err, &de) && de.IsTimeout || errors.Is(err, context.DeadlineExceeded) {
+		return facts.StatusFailed, "the DNS lookup timed out"
+	}
+	return facts.StatusFailed, "the DNS lookup failed: " + err.Error()
+}
+
+// verdict sums up addresses of which none could be examined.
+func verdict(servers []facts.Server) (facts.Status, string) {
+	down := 0
+	for _, s := range servers {
+		if s.Down {
+			down++
+		}
+	}
+	last := servers[len(servers)-1]
+	if down == len(servers) {
+		return facts.StatusUnreachable, last.Err
+	}
+	for _, s := range servers {
+		if !s.Down {
+			return facts.StatusNoTLS, s.Err
+		}
+	}
+	return facts.StatusFailed, last.Err
+}
+
+// conn returns its slot when it is closed.
+type conn struct {
+	net.Conn
+	once sync.Once
+	free func()
+}
+
+func (c *conn) Close() error {
+	err := c.Conn.Close()
+	c.once.Do(c.free)
+	return err
+}
+
+// plainTextError is a failure of the part before TLS.
+type plainTextError struct{ err error }
+
+func (e plainTextError) Error() string { return e.err.Error() }
+func (e plainTextError) Unwrap() error { return e.err }
+
+// dial connects to addr and runs STARTTLS if the protocol needs it.
+func (s *session) dial(ctx context.Context, addr netip.Addr, port int, plain bool) (net.Conn, error) {
+	select {
+	case s.slots <- struct{}{}:
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
+	s.conns.Add(1)
+	d := net.Dialer{Timeout: s.Timeout}
+	raw, err := d.DialContext(ctx, "tcp", net.JoinHostPort(addr.String(), strconv.Itoa(port)))
+	if err != nil {
+		<-s.slots
+		return nil, err
+	}
+	c := &conn{Conn: raw, free: func() { <-s.slots }}
+	c.SetDeadline(time.Now().Add(s.Timeout))
+	if !plain && starttls.Needed(s.target.Scheme) {
+		if err := starttls.Start(c, s.target.Scheme); err != nil {
+			c.Close()
+			return nil, plainTextError{err}
+		}
+	}
+	return c, nil
+}
+
+func (s *session) sni() string {
+	if _, err := netip.ParseAddr(s.target.Host); err == nil {
+		return ""
+	}
+	return s.target.Host
+}
+
+// allSuites makes crypto/tls accept whatever it can: judging is not its job.
+var allSuites = func() []uint16 {
+	var out []uint16
+	for _, c := range append(tls.CipherSuites(), tls.InsecureCipherSuites()...) {
+		out = append(out, c.ID)
+	}
+	return out
+}()
+
+// handshake is what a full handshake showed, even if it did not succeed.
+type handshake struct {
+	conn       *tls.Conn
+	chain      facts.Chain
+	clientCert bool
+	err        error
+	dialed     bool
+}
+
+// shake does one complete handshake with crypto/tls.
+func (s *session) shake(ctx context.Context, addr netip.Addr, alpn bool) handshake {
+	c, err := s.dial(ctx, addr, s.target.Port, false)
+	if err != nil {
+		var pt plainTextError
+		return handshake{err: err, dialed: errors.As(err, &pt)}
+	}
+	h := handshake{dialed: true}
+	cfg := &tls.Config{
+		ServerName: s.sni(),
+		// certgate judges the chain itself, for four root stores and any date.
+		InsecureSkipVerify: true,
+		MinVersion:         tls.VersionTLS10,
+		CipherSuites:       allSuites,
+		VerifyPeerCertificate: func(raw [][]byte, _ [][]*x509.Certificate) error {
+			h.chain = facts.ParseChain(raw)
+			return nil
+		},
+		GetClientCertificate: func(*tls.CertificateRequestInfo) (*tls.Certificate, error) {
+			h.clientCert = true
+			return &tls.Certificate{}, nil
+		},
+	}
+	if alpn && s.target.HTTP() {
+		cfg.NextProtos = []string{"http/1.1"}
+	}
+	tc := tls.Client(c, cfg)
+	if err := tc.HandshakeContext(ctx); err != nil {
+		c.Close()
+		h.err = err
+		return h
+	}
+	h.conn = tc
+	return h
+}
+
+// first makes contact: one normal handshake, or, when crypto/tls can't talk
+// to this server, a raw hello. ok means that the server speaks TLS.
+func (s *session) first(ctx context.Context) (srv facts.Server, web *facts.Web, ok bool) {
+	srv.Addr = s.addr
+	if s.target.HTTP() {
+		web = &facts.Web{}
+	}
+	h := s.shake(ctx, s.addr, true)
+	if h.err != nil && h.dialed && strings.Contains(h.err.Error(), "no application protocol") {
+		h = s.shake(ctx, s.addr, false)
+	}
+	if h.err != nil && !h.dialed {
+		// One retry: a single lost packet must not look like a dead server.
+		if ctx.Err() == nil && !isRefused(h.err) {
+			h = s.shake(ctx, s.addr, true)
+		}
+		if h.err != nil && !h.dialed {
+			srv.Err, srv.Down = dialError(h.err), true
+			return srv, web, false
+		}
+	}
+	var pt plainTextError
+	if errors.As(h.err, &pt) {
+		srv.Err = pt.Error()
+		return srv, web, false
+	}
+	s.tls.ClientCertRequired = h.clientCert && h.err != nil
+	if h.conn != nil {
+		defer h.conn.Close()
+		st := h.conn.ConnectionState()
+		s.tls.Negotiated, s.tls.NegotiatedCS, s.tls.ALPN = st.Version, st.CipherSuite, st.NegotiatedProtocol
+		s.tls.Versions[st.Version] = facts.Yes
+		s.tls.SCTs, s.tls.Staple = st.SignedCertificateTimestamps, st.OCSPResponse
+		if tlswire.LookupGroup(uint16(st.CurveID)).PostQuantum {
+			s.tls.PostQuantum = facts.Yes
+		}
+		hello := s.hello(st.Version)
+		s.base = &hello
+		s.addChain(h.chain)
+		srv.Chain = h.chain
+		if web != nil {
+			s.secure(ctx, web, h.conn)
+			if h.clientCert && len(web.Secure) > 0 && web.Secure[0].Err != "" {
+				s.tls.ClientCertRequired = true
+			}
+		}
+		return srv, web, true
+	}
+
+	// crypto/tls failed. Ask without cryptography: the server may only speak
+	// SSL 3.0, or have a key that is too small.
+	var last tlswire.Reply
+	for _, v := range []uint16{tlswire.TLS12, tlswire.TLS13, tlswire.TLS10, tlswire.TLS11, tlswire.SSL30} {
+		hello := s.hello(v)
+		r, err := s.ask(ctx, hello)
+		if err != nil {
+			srv.Err = dialError(err)
+			continue
+		}
+		last = r
+		if r.Outcome == tlswire.Accepted {
+			hello.Version = r.Version
+			s.base = &hello
+			s.tls.Negotiated, s.tls.NegotiatedCS = r.Version, r.Suite
+			chain := h.chain
+			if len(chain.Certs) == 0 {
+				chain = facts.ParseChain(r.Certificates)
+			}
+			if chain.Leaf() == nil && chain.Bad == "" {
+				chain.Bad = tlsError(h.err)
+			}
+			s.addChain(chain)
+			srv.Chain = chain
+			if web != nil {
+				web.Secure = []facts.Hop{{URL: "https://" + s.hostPort("https", s.target.Port) + "/", Err: tlsError(h.err)}}
+			}
+			return srv, web, true
+		}
+	}
+	switch last.Outcome {
+	case tlswire.NotTLS:
+		srv.Err = fmt.Sprintf("the server answers, but not with TLS (it sent %q)", last.Plain)
+	case tlswire.Refused:
+		srv.Err = "the server refuses every TLS version (" + tlswire.AlertName(last.Alert) + ")"
+	case tlswire.Silent:
+		srv.Err, srv.Down = "the port is open, but the server never answers a TLS handshake", true
+	default:
+		srv.Err = "the server closes the connection at the start of the TLS handshake"
+	}
+	return srv, web, false
+}
+
+// other compares a further address: only its certificate.
+func (s *session) other(ctx context.Context, a netip.Addr) facts.Server {
+	srv := facts.Server{Addr: a}
+	h := s.shake(ctx, a, true)
+	if h.err != nil && !h.dialed && ctx.Err() == nil {
+		h = s.shake(ctx, a, true)
+	}
+	if h.conn != nil {
+		h.conn.Close()
+	}
+	srv.Chain = h.chain
+	if h.err != nil && len(h.chain.Certs) == 0 {
+		srv.Down = !h.dialed
+		if srv.Down {
+			srv.Err = dialError(h.err)
+		} else {
+			srv.Err = tlsError(h.err)
+		}
+	}
+	return srv
+}
+
+func (s *session) addChain(c facts.Chain) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	leaf := c.Leaf()
+	for _, have := range s.tls.Chains {
+		if l := have.Leaf(); l == nil && leaf == nil || l != nil && leaf != nil && sha256.Sum256(l.Raw) == sha256.Sum256(leaf.Raw) {
+			return
+		}
+	}
+	if leaf != nil || len(s.tls.Chains) == 0 {
+		s.tls.Chains = append(s.tls.Chains, c)
+	}
+}
+
+func (s *session) gap(what, reason string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.gaps = append(s.gaps, facts.Gap{What: what, Reason: reason})
+}
+
+func (s *session) hostPort(scheme string, port int) string {
+	host := s.target.Host
+	if strings.Contains(host, ":") {
+		host = "[" + host + "]"
+	}
+	if scheme == "https" && port == 443 || scheme == "http" && port == 80 {
+		return host
+	}
+	return host + ":" + strconv.Itoa(port)
+}
+
+func isRefused(err error) bool {
+	return errors.Is(err, syscall.ECONNREFUSED) || strings.Contains(err.Error(), "refused")
+}
+
+// dialError says in plain words why there is no connection.
+func dialError(err error) string {
+	var ne net.Error
+	switch {
+	case isRefused(err):
+		return "the connection was refused; nothing listens on this port"
+	case errors.As(err, &ne) && ne.Timeout(), errors.Is(err, context.DeadlineExceeded):
+		return "the connection timed out"
+	case errors.Is(err, context.Canceled):
+		return "the run was interrupted"
+	case errors.Is(err, syscall.ENETUNREACH), errors.Is(err, syscall.EHOSTUNREACH), strings.Contains(err.Error(), "unreachable"):
+		return "there is no route to this address"
+	}
+	var oe *net.OpError
+	if errors.As(err, &oe) && oe.Err != nil {
+		return oe.Err.Error()
+	}
+	return err.Error()
+}
+
+// tlsError shortens an error of crypto/tls.
+func tlsError(err error) string {
+	if err == nil {
+		return ""
+	}
+	if errors.Is(err, io.EOF) {
+		return "the server closed the connection during the handshake"
+	}
+	var ne net.Error
+	if errors.As(err, &ne) && ne.Timeout() || errors.Is(err, context.DeadlineExceeded) {
+		return "the server did not finish the handshake in time"
+	}
+	return strings.TrimPrefix(strings.TrimPrefix(err.Error(), "remote error: "), "tls: ")
+}
