@@ -197,9 +197,10 @@ type replay struct {
 
 func (c replay) Read(b []byte) (int, error) { return c.r.Read(b) }
 
-// Many firewalls and old servers hang up instead of sending an alert. That
-// means "no" only if the server still answers what it answered before.
-func TestHangsUpOnOldVersions(t *testing.T) {
+// byVersion runs a server that first shows do the version of every hello, and
+// whether it is one of crypto/tls (own) or a raw question. do returns true if
+// it dealt with the connection.
+func byVersion(t *testing.T, do func(version uint16, own bool, c net.Conn) bool) int {
 	cfg := config(host)
 	g, port := listen(t, nil)
 	go func() {
@@ -209,11 +210,11 @@ func TestHangsUpOnOldVersions(t *testing.T) {
 				return
 			}
 			go func() {
-				defer c.Close()
 				v, raw := helloVersion(c)
-				if v < tlswire.TLS12 {
+				if do(v, strings.Contains(string(raw), "http/1.1"), c) {
 					return
 				}
+				defer c.Close()
 				c.SetReadDeadline(time.Time{})
 				tc := tls.Server(replay{c, io.MultiReader(strings.NewReader(string(raw)), c)}, cfg)
 				if tc.Handshake() == nil {
@@ -222,6 +223,19 @@ func TestHangsUpOnOldVersions(t *testing.T) {
 			}()
 		}
 	}()
+	return port
+}
+
+// Many firewalls and old servers hang up instead of sending an alert. That
+// means "no" only if the server still answers what it answered before.
+func TestHangsUpOnOldVersions(t *testing.T) {
+	port := byVersion(t, func(v uint16, _ bool, c net.Conn) bool {
+		if v < tlswire.TLS12 {
+			c.Close()
+			return true
+		}
+		return false
+	})
 	e := prober().Endpoint(context.Background(), target(port))
 	if e.Status != facts.StatusOK || len(e.Gaps) > 0 {
 		t.Fatalf("%s %s %v", e.Status, e.Reason, e.Gaps)

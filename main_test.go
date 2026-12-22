@@ -99,6 +99,8 @@ func TestExitCodes(t *testing.T) {
 		"one of two answers":    {append(base, "localhost:1"), exitGateFailed, "could not be checked"},
 		"unknown flag":          {[]string{target, "--fial-on", "high"}, exitError, "fial-on"},
 		"bad severity":          {[]string{target, "--fail-on", "hihg"}, exitError, "hihg"},
+		"host timeout":          {append(base, "--host-timeout", "90s"), exitOK, "PASS"},
+		"host timeout too low":  {[]string{target, "--host-timeout", "5s"}, exitError, "--host-timeout"},
 		"bad day":               {[]string{target, "--at", "15.03.2027"}, exitError, "2027-03-15"},
 		"unknown rule":          {[]string{target, "--skip", "cert.nothing"}, exitError, "cert.nothing"},
 		"unknown format":        {[]string{target, "--output-format", "pdf"}, exitError, "pdf"},

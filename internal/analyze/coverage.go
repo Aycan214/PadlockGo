@@ -8,6 +8,7 @@ import (
 
 	"github.com/Aycan214/padlockgo/internal/facts"
 	"github.com/Aycan214/padlockgo/internal/i18n"
+	"github.com/Aycan214/padlockgo/internal/probe"
 	"github.com/Aycan214/padlockgo/internal/rules"
 	"github.com/Aycan214/padlockgo/internal/scanner"
 	"github.com/Aycan214/padlockgo/internal/tlswire"
@@ -18,6 +19,13 @@ import (
 func (r *run) coverage() {
 	c := &r.rep.Coverage
 	again := i18n.T("Run PadlockGo again. If it stays this way, a firewall probably limits connections from here; allow this machine or raise --timeout.")
+	// advice is what to do about reason: usual, unless the time was up.
+	advice := func(reason, usual string) string {
+		if probe.TooSlow(i18n.T(reason)) {
+			return i18n.Tf("Give the server more time with --host-timeout (now %d s), or run PadlockGo closer to it.", int(r.Prober.Budget.Seconds()))
+		}
+		return usual
+	}
 	for _, h := range r.hosts {
 		t := h.Target
 		c.Connections += h.Connections
@@ -42,12 +50,12 @@ func (r *run) coverage() {
 				c.Checked++ // the answer is a finding
 				continue
 			}
-			gap("", string(h.Status), i18n.T(h.Reason), fixFor(h.Status, t), counts)
+			gap("", string(h.Status), i18n.T(h.Reason), advice(h.Reason, fixFor(h.Status, t)), counts)
 			continue
 		}
 		c.Checked++
 		for _, g := range h.Gaps {
-			gap(g.What, "unknown", i18n.T(g.Reason), again, true)
+			gap(g.What, "unknown", i18n.T(g.Reason), advice(g.Reason, again), true)
 		}
 		for _, ch := range h.Chains {
 			if ch.Leaf() == nil {
@@ -70,7 +78,7 @@ func (r *run) coverage() {
 				reason, fix := i18n.T(w.Secure[0].Err), i18n.T("If this is not a website, name its protocol, for example tls://host:port.")
 				switch {
 				case w.Secure[0].NoConn:
-					fix = again
+					fix = advice(w.Secure[0].Err, again)
 				case w.Secure[0].OldTLS:
 					reason = i18n.Tf("a current TLS client can't open the page (%s)", reason)
 					fix = i18n.T("Fix the findings on the certificate, protocols and ciphers first; then redirects and HSTS can be checked too.")
@@ -79,7 +87,7 @@ func (r *run) coverage() {
 				gap(i18n.T("website"), "unknown", reason, fix, !w.Secure[0].NotHTTP)
 			}
 			if w.PlainState == facts.Unknown {
-				gap(i18n.T("redirect from HTTP"), "unknown", i18n.T(w.Note), again, true)
+				gap(i18n.T("redirect from HTTP"), "unknown", i18n.T(w.Note), advice(w.Note, again), true)
 			}
 		}
 	}

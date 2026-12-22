@@ -52,6 +52,8 @@ type Options struct {
 	At          time.Time
 	Policy      string
 	Timeout     time.Duration
+	// HostTimeout is the time for one server; six times Timeout if zero.
+	HostTimeout time.Duration
 	Concurrency int
 	// Offline asks nobody but the servers themselves.
 	Offline  bool
@@ -80,7 +82,7 @@ type Resolver interface {
 
 // Step is a progress message.
 type Step struct {
-	// Stage is "discover", "check" or "done".
+	// Stage is "discover", "start", "check" (a server is finished) or "done".
 	Stage       string
 	Host        string
 	Done, Total int
@@ -117,6 +119,9 @@ func (o *Options) defaults() error {
 	}
 	if o.Prober == nil {
 		o.Prober = probe.New(o.Timeout, UserAgent())
+	}
+	if o.HostTimeout > 0 {
+		o.Prober.Budget = o.HostTimeout
 	}
 	if o.DNS == nil {
 		o.DNS = dnsq.New(o.Resolver, o.Timeout, UserAgent())
@@ -359,6 +364,9 @@ func (r *run) check(ctx context.Context, targets []facts.Target) {
 		}
 		wg.Go(func() {
 			defer func() { <-slots }()
+			r.mu.Lock()
+			r.Progress(Step{Stage: "start", Host: t.Host, Done: done, Total: len(targets)})
+			r.mu.Unlock()
 			h := r.host(ctx, t)
 			r.mu.Lock()
 			defer r.mu.Unlock()
@@ -371,7 +379,11 @@ func (r *run) check(ctx context.Context, targets []facts.Target) {
 }
 
 func (r *run) host(ctx context.Context, t facts.Target) *rules.Host {
+	start := time.Now()
 	h := &rules.Host{Endpoint: r.Prober.Endpoint(ctx, t)}
+	// The CA's servers and the DNS get what is left of the time.
+	ctx, cancel := context.WithTimeout(ctx, max(20*time.Second, r.Prober.Budget-time.Since(start)))
+	defer cancel()
 	for d := range r.wildcard {
 		h.WildcardDNS = h.WildcardDNS || discover.Under(t.Host, d)
 	}
@@ -423,7 +435,7 @@ func (r *run) caa(ctx context.Context, h *rules.Host) *facts.DNS {
 		seen := r.caaGaps[at]
 		r.caaGaps[at] = true
 		r.mu.Unlock()
-		if !seen && ctx.Err() == nil {
+		if !seen && !errors.Is(ctx.Err(), context.Canceled) {
 			h.Gaps = append(h.Gaps, facts.Gap{What: "CAA", Reason: i18n.Tf("the CAA record of %s could not be looked up: %s", at, err)})
 		}
 	default:

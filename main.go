@@ -193,6 +193,7 @@ func runCheck(ctx context.Context, args []string) int {
 	minDays := fs.String("min-days", "", "CI gate: exit 1 if a certificate is valid for fewer days than this")
 	policy := fs.String("policy", "", "Compare the TLS settings with a TLSRef 6.0 guideline: modern or intermediate")
 	timeout := fs.Duration("timeout", 10*time.Second, "Time limit for one connection")
+	hostTimeout := fs.Duration("host-timeout", 0, "Time limit for one server, all connections together; what is left then counts as not checked (default: six times --timeout)")
 	concurrency := fs.Int("concurrency", 8, "Hosts to check at the same time (1-32); each gets two connections at most")
 	offline := fs.Bool("offline", false, "Talk only to the servers: no logs, revocation lists, CAA records or renewal windows")
 	resolver := fs.String("resolver", "", "DNS server for CAA and alias records, e.g. 10.0.0.53 (default: DNS over HTTPS from Cloudflare, then Google, then this machine's DNS server)")
@@ -247,7 +248,7 @@ func runCheck(ctx context.Context, args []string) int {
 			return fail("--lang: %v", err)
 		}
 	}
-	opts := analyze.Options{MaxHosts: *maxHosts, StrictHosts: *strictHosts, Timeout: *timeout, Concurrency: *concurrency, Offline: *offline,
+	opts := analyze.Options{MaxHosts: *maxHosts, StrictHosts: *strictHosts, Timeout: *timeout, HostTimeout: *hostTimeout, Concurrency: *concurrency, Offline: *offline,
 		Resolver: strings.TrimSpace(*resolver), Only: splitCSV(*only), Skip: splitCSV(*skip), Policy: strings.ToLower(strings.TrimSpace(*policy))}
 	switch {
 	case *maxHosts < 1 || *maxHosts > 5000:
@@ -256,6 +257,8 @@ func runCheck(ctx context.Context, args []string) int {
 		return fail("--concurrency must be a number from 1 to 32, got %d", *concurrency)
 	case *timeout < time.Second || *timeout > 2*time.Minute:
 		return fail("--timeout must be between 1s and 2m, got %s", *timeout)
+	case *hostTimeout != 0 && (*hostTimeout < *timeout || *hostTimeout > time.Hour):
+		return fail("--host-timeout must be between --timeout (%s) and 1h, got %s", *timeout, *hostTimeout)
 	case opts.Policy != "" && !slices.Contains(rules.Policies, opts.Policy):
 		return fail("--policy must be %s, got %q", strings.Join(rules.Policies, " or "), opts.Policy)
 	case *noDiscover && *forceDiscover:
@@ -330,10 +333,12 @@ func runCheck(ctx context.Context, args []string) int {
 	if toStdout {
 		human = os.Stderr
 	}
-	clear := func() {}
+	progress := reporter.ProgressLog
 	if isTerminal(os.Stderr) {
-		opts.Progress, clear = reporter.ProgressLine(os.Stderr)
+		progress = reporter.ProgressLine
 	}
+	var clear func()
+	opts.Progress, clear = progress(os.Stderr)
 	rep, err := analyze.Run(ctx, opts)
 	clear()
 	if err != nil {

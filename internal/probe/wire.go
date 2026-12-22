@@ -2,7 +2,6 @@ package probe
 
 import (
 	"context"
-	"errors"
 	"slices"
 	"time"
 
@@ -54,7 +53,33 @@ func (s *session) ask(ctx context.Context, h tlswire.Hello) (tlswire.Reply, erro
 		return tlswire.Reply{}, err
 	}
 	defer c.Close()
-	return tlswire.Ask(c, h, s.until(ctx))
+	start := time.Now()
+	end := s.until(ctx)
+	if early := start.Add(s.wait()); early.Before(end) {
+		end = early
+	}
+	r, err := tlswire.Ask(c, h, end)
+	if err == nil && r.Outcome != tlswire.Silent {
+		s.answered(time.Since(start))
+	}
+	return r, err
+}
+
+func (s *session) answered(took time.Duration) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.took = max(s.took, took)
+}
+
+// wait is how long to wait for the answer to a hello: far longer than the
+// server ever needed before, if it answered before.
+func (s *session) wait() time.Duration {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.took == 0 {
+		return s.Timeout
+	}
+	return max(s.patience, 10*s.took)
 }
 
 // control repeats a hello that worked before. If the server still accepts it,
@@ -76,6 +101,7 @@ func (s *session) offer(ctx context.Context, h tlswire.Hello) (r tlswire.Reply, 
 	if int(s.conns.Load()) >= s.MaxConns {
 		return r, facts.Unknown, i18n.T("PadlockGo stopped after its limit of connections to one server")
 	}
+	silent := false
 	for try := range 2 {
 		if ctx.Err() != nil {
 			break
@@ -97,6 +123,11 @@ func (s *session) offer(ctx context.Context, h tlswire.Hello) (r tlswire.Reply, 
 		case tlswire.Refused, tlswire.NotTLS:
 			return r, facts.No, ""
 		}
+		if r.Outcome == tlswire.Silent && !silent {
+			silent = true // an answer can get lost; twice in a row it means something
+			reason = i18n.T("the server stopped answering while it was being checked")
+			continue
+		}
 		s.mu.Lock()
 		usual := s.drops >= 2
 		s.mu.Unlock()
@@ -111,7 +142,7 @@ func (s *session) offer(ctx context.Context, h tlswire.Hello) (r tlswire.Reply, 
 		reason = i18n.T("the server stopped answering while it was being checked")
 	}
 	switch {
-	case errors.Is(context.Cause(ctx), errSlow):
+	case slow(ctx):
 		reason = i18n.T(errSlow.Error())
 	case ctx.Err() != nil:
 		reason = i18n.T("the run was interrupted")

@@ -33,8 +33,8 @@ import (
 type Prober struct {
 	Timeout   time.Duration
 	UserAgent string
-	// Budget is the time for the questions to one endpoint. A server that
-	// lets every connection wait must not hold up the whole run.
+	// Budget is the time for one endpoint, all connections together. A server
+	// that lets every connection wait must not hold up the whole run.
 	Budget time.Duration
 	// PerHost is how many connections to one endpoint are open at a time.
 	PerHost int
@@ -53,6 +53,9 @@ type Prober struct {
 	Dial func(ctx context.Context, network, addr string) (net.Conn, error)
 	// HaveIPv6 says whether this machine can reach IPv6 addresses.
 	HaveIPv6 bool
+	// patience is how long a server that is quick otherwise may be silent
+	// before that counts as an answer.
+	patience time.Duration
 
 	mu   sync.Mutex
 	busy map[netip.Addr]chan struct{}
@@ -81,7 +84,7 @@ func (p *Prober) turn(ctx context.Context, addr netip.Addr) (done func(), err er
 // New returns a Prober with the default limits.
 func New(timeout time.Duration, userAgent string) *Prober {
 	return &Prober{
-		Timeout: timeout, Budget: 6 * timeout, UserAgent: userAgent, PerHost: 2, PerAddress: 2, MaxConns: 150, MaxAddrs: 8, PlainPort: 80,
+		Timeout: timeout, Budget: 6 * timeout, UserAgent: userAgent, PerHost: 2, PerAddress: 2, MaxConns: 150, MaxAddrs: 8, PlainPort: 80, patience: 3 * time.Second,
 		Lookup: func(ctx context.Context, host string) ([]netip.Addr, error) {
 			return net.DefaultResolver.LookupNetIP(ctx, "ip", host)
 		},
@@ -102,6 +105,24 @@ func haveIPv6() bool {
 
 var errSlow = errors.New(i18n.N("the server answers too slowly, so PadlockGo stopped asking"))
 
+// TooSlow reports whether reason says that the time for a server was up.
+func TooSlow(reason string) bool { return reason == i18n.T(errSlow.Error()) }
+
+// slow reports whether the time for the server is up. The deadline of a
+// connection may pass a moment before the one of its context.
+func slow(ctx context.Context) bool {
+	end, ok := ctx.Deadline()
+	return ok && !errors.Is(ctx.Err(), context.Canceled) && time.Until(end) < 20*time.Millisecond
+}
+
+// because words err, unless the reason is that the time was up.
+func because(ctx context.Context, err error, words func(error) string) string {
+	if slow(ctx) {
+		return i18n.T(errSlow.Error())
+	}
+	return words(err)
+}
+
 // session is the check of one endpoint.
 type session struct {
 	*Prober
@@ -115,8 +136,12 @@ type session struct {
 	base *tlswire.Hello
 	// drops counts the times a dropped connection proved to mean "no".
 	drops int
-	gaps  []facts.Gap
-	tls   *facts.TLS
+	// took is the longest time the server needed for an answer.
+	took time.Duration
+	// late says why there was no complete handshake, if it was only too slow.
+	late string
+	gaps []facts.Gap
+	tls  *facts.TLS
 }
 
 // Endpoint examines t.
@@ -156,27 +181,46 @@ func (p *Prober) Endpoint(ctx context.Context, t facts.Target) *facts.Endpoint {
 		e.Gaps = append(e.Gaps, s.gaps...)
 	}()
 
+	// Everything has to be over at the end; the questions stop a little
+	// earlier and leave time for the control and for port 80.
+	budget := p.Budget
+	if budget <= 0 {
+		budget = 6 * p.Timeout
+	}
+	reserve := min(p.Timeout, budget/4)
+	all, cancel := context.WithTimeout(ctx, budget)
+	defer cancel()
+	most, cancel := context.WithTimeout(ctx, budget-reserve)
+	defer cancel()
+
 	// The first address that answers is examined in full.
 	var web *facts.Web
 	examined := -1
 	for i, a := range e.Addresses {
 		s.addr = a
-		srv, w, ok := s.first(ctx)
+		srv, w, ok := s.first(most)
+		if !ok && TooSlow(srv.Err) {
+			break // nothing is known about this address
+		}
 		e.Servers = append(e.Servers, srv)
 		web = w
 		if ok {
 			examined = i
 			break
 		}
-		if ctx.Err() != nil {
+		if most.Err() != nil {
 			break
 		}
+	}
+	if len(e.Servers) == 0 {
+		e.Status, e.Reason = facts.StatusFailed, i18n.T(errSlow.Error())
+		return e
 	}
 	if examined < 0 {
 		e.Status, e.Reason = verdict(e.Servers)
 		if t.HTTP() && e.Status != facts.StatusFailed {
 			e.Web = &facts.Web{}
-			s.plain(ctx, e.Web)
+			s.plain(all, e.Web)
 		}
 		return e
 	}
@@ -188,33 +232,36 @@ func (p *Prober) Endpoint(ctx context.Context, t facts.Target) *facts.Endpoint {
 	var wg sync.WaitGroup
 	others := make([]facts.Server, len(e.Addresses)-examined-1)
 	for i, a := range e.Addresses[examined+1:] {
-		wg.Go(func() { others[i] = s.other(ctx, a) })
+		wg.Go(func() { others[i] = s.other(most, a) })
 	}
 	wg.Wait()
 
-	budget := p.Budget
-	if budget <= 0 {
-		budget = 6 * p.Timeout
-	}
-	limited, cancel := context.WithTimeoutCause(ctx, budget, errSlow)
-	defer cancel()
-	wg.Go(func() { s.modern(limited) })
-	wg.Go(func() { s.legacy(limited) })
+	wg.Go(func() { s.modern(most) })
+	wg.Go(func() { s.legacy(most) })
 	wg.Wait()
-	if s.drops > 0 && ctx.Err() == nil && !s.control(ctx) {
+	if s.late != "" && len(s.tls.Chains) == 0 {
+		s.gap(i18n.T("certificate"), s.late)
+	}
+	if s.drops > 0 && ctx.Err() == nil && !s.control(all) {
 		s.gap(i18n.T("TLS versions and ciphers"), i18n.T("the server stopped answering while it was being checked, so a dropped connection may not have been a refusal"))
 	}
 
 	for i := range others {
 		if others[i].Down && ctx.Err() == nil {
-			wg.Go(func() { others[i] = s.other(ctx, others[i].Addr) }) // still no answer?
+			wg.Go(func() { others[i] = s.other(all, others[i].Addr) }) // still no answer?
 		}
 	}
 	if t.HTTP() {
-		wg.Go(func() { s.plain(ctx, web) })
+		wg.Go(func() { s.plain(all, web) })
 	}
 	wg.Wait()
-	e.Servers = append(e.Servers, others...)
+	for _, o := range others {
+		if TooSlow(o.Err) {
+			s.gap(o.Addr.String(), o.Err) // not down, just not looked at
+			continue
+		}
+		e.Servers = append(e.Servers, o)
+	}
 	return e
 }
 
@@ -392,6 +439,28 @@ func (s *session) shake(ctx context.Context, addr netip.Addr, alpn bool) handsha
 	return h
 }
 
+// greeted keeps what a complete handshake showed and opens the page over it.
+func (s *session) greeted(ctx context.Context, h handshake, srv *facts.Server, web *facts.Web) {
+	defer h.conn.Close()
+	st := h.conn.ConnectionState()
+	s.tls.Negotiated, s.tls.NegotiatedCS, s.tls.ALPN = st.Version, st.CipherSuite, st.NegotiatedProtocol
+	s.tls.Versions[st.Version] = facts.Yes
+	s.tls.SCTs, s.tls.Staple = st.SignedCertificateTimestamps, st.OCSPResponse
+	if tlswire.LookupGroup(uint16(st.CurveID)).PostQuantum {
+		s.tls.PostQuantum = facts.Yes
+	}
+	hello := s.hello(st.Version)
+	s.base = &hello
+	s.addChain(h.chain)
+	srv.Chain = h.chain
+	if web != nil {
+		s.secure(ctx, web, h.conn, !h.clientCert)
+		if h.clientCert && len(web.Secure) > 0 && web.Secure[0].Err != "" {
+			s.tls.ClientCertRequired = true
+		}
+	}
+}
+
 // first makes contact: one normal handshake, or, when crypto/tls can't talk
 // to this server, a raw hello. ok means that the server speaks TLS.
 func (s *session) first(ctx context.Context) (srv facts.Server, web *facts.Web, ok bool) {
@@ -399,7 +468,15 @@ func (s *session) first(ctx context.Context) (srv facts.Server, web *facts.Web, 
 	if s.target.HTTP() {
 		web = &facts.Web{}
 	}
+	start := time.Now()
 	h := s.shake(ctx, s.addr, true)
+	if h.err != nil && h.dialed && isTimeout(h.err) && !slow(ctx) {
+		start = time.Now()
+		h = s.shake(ctx, s.addr, true) // one lost answer is no answer yet
+	}
+	if h.err == nil {
+		s.answered(time.Since(start))
+	}
 	if h.err != nil && h.dialed && strings.Contains(h.err.Error(), "no application protocol") {
 		h = s.shake(ctx, s.addr, false)
 	}
@@ -409,52 +486,53 @@ func (s *session) first(ctx context.Context) (srv facts.Server, web *facts.Web, 
 			h = s.shake(ctx, s.addr, true)
 		}
 		if h.err != nil && !h.dialed {
-			srv.Err, srv.Down, srv.Silent = dialError(h.err), true, isTimeout(h.err)
+			srv.Err, srv.Down, srv.Silent = because(ctx, h.err, dialError), true, isTimeout(h.err)
 			return srv, web, false
 		}
 	}
 	var pt plainTextError
 	if errors.As(h.err, &pt) {
-		srv.Err, srv.PlainOnly = pt.Error(), errors.Is(pt, starttls.ErrNotOffered)
+		srv.Err, srv.PlainOnly = because(ctx, pt, error.Error), errors.Is(pt, starttls.ErrNotOffered)
 		return srv, web, false
 	}
 	s.tls.ClientCertRequired = h.clientCert && h.err != nil
 	if h.conn != nil {
-		defer h.conn.Close()
-		st := h.conn.ConnectionState()
-		s.tls.Negotiated, s.tls.NegotiatedCS, s.tls.ALPN = st.Version, st.CipherSuite, st.NegotiatedProtocol
-		s.tls.Versions[st.Version] = facts.Yes
-		s.tls.SCTs, s.tls.Staple = st.SignedCertificateTimestamps, st.OCSPResponse
-		if tlswire.LookupGroup(uint16(st.CurveID)).PostQuantum {
-			s.tls.PostQuantum = facts.Yes
-		}
-		hello := s.hello(st.Version)
-		s.base = &hello
-		s.addChain(h.chain)
-		srv.Chain = h.chain
-		if web != nil {
-			s.secure(ctx, web, h.conn, !h.clientCert)
-			if h.clientCert && len(web.Secure) > 0 && web.Secure[0].Err != "" {
-				s.tls.ClientCertRequired = true
-			}
-		}
+		s.greeted(ctx, h, &srv, web)
 		return srv, web, true
 	}
 
 	// crypto/tls failed. Ask without cryptography: the server may only speak
 	// SSL 3.0, or have a key that is too small.
 	var last tlswire.Reply
+	asked := isTimeout(h.err) && !slow(ctx)
+	if asked {
+		last.Outcome = tlswire.Silent
+	}
 	for _, v := range []uint16{tlswire.TLS12, tlswire.TLS13, tlswire.TLS10, tlswire.TLS11, tlswire.SSL30, tlswire.SSL20} {
 		hello := s.hello(v)
 		r, err := s.ask(ctx, hello)
+		if slow(ctx) && (err != nil || r.Outcome == tlswire.Silent) {
+			if last.Outcome != tlswire.Silent || !asked {
+				srv.Err = i18n.T(errSlow.Error()) // an older version may still work
+				return srv, web, false
+			}
+			break // silent so far, and there is no time left
+		}
 		if err != nil {
 			srv.Err = dialError(err)
 			continue
 		}
 		if v != tlswire.SSL20 { // its "no" says less than the ones before
-			last = r
+			last, asked = r, true
 		}
 		if r.Outcome == tlswire.Accepted {
+			if isTimeout(h.err) && r.Version >= tlswire.TLS10 {
+				// It does answer, so the silence before was bad luck.
+				if again := s.shake(ctx, s.addr, true); again.err == nil {
+					s.greeted(ctx, again, &srv, web)
+					return srv, web, true
+				}
+			}
 			hello.Version = r.Version
 			s.base = &hello
 			s.tls.Negotiated, s.tls.NegotiatedCS = r.Version, r.Suite
@@ -462,13 +540,22 @@ func (s *session) first(ctx context.Context) (srv facts.Server, web *facts.Web, 
 			if len(chain.Certs) == 0 {
 				chain = facts.ParseChain(r.Certificates)
 			}
-			if chain.Leaf() == nil && chain.Bad == "" {
+			hop := facts.Hop{URL: "https://" + s.hostPort("https", s.target.Port) + "/"}
+			if isTimeout(h.err) {
+				hop.Err, hop.NoConn = because(ctx, h.err, tlsError), true
+				s.late = hop.Err
+			} else {
+				hop.Err, hop.OldTLS = tlsError(h.err), true
+			}
+			if chain.Leaf() == nil && chain.Bad == "" && s.late == "" {
 				chain.Bad = tlsError(h.err)
 			}
-			s.addChain(chain)
+			if chain.Leaf() != nil || chain.Bad != "" {
+				s.addChain(chain)
+			}
 			srv.Chain = chain
 			if web != nil {
-				web.Secure = []facts.Hop{{URL: "https://" + s.hostPort("https", s.target.Port) + "/", Err: tlsError(h.err), OldTLS: true}}
+				web.Secure = []facts.Hop{hop}
 			}
 			return srv, web, true
 		}
@@ -500,9 +587,9 @@ func (s *session) other(ctx context.Context, a netip.Addr) facts.Server {
 	if h.err != nil && len(h.chain.Certs) == 0 {
 		srv.Down = !h.dialed
 		if srv.Down {
-			srv.Err, srv.Silent = dialError(h.err), isTimeout(h.err)
+			srv.Err, srv.Silent = because(ctx, h.err, dialError), isTimeout(h.err)
 		} else {
-			srv.Err = tlsError(h.err)
+			srv.Err = because(ctx, h.err, tlsError)
 		}
 	}
 	return srv

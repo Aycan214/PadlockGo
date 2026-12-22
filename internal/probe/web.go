@@ -11,7 +11,6 @@ import (
 	"net/netip"
 	"net/url"
 	"strings"
-	"time"
 
 	"github.com/Aycan214/padlockgo/internal/facts"
 	"github.com/Aycan214/padlockgo/internal/i18n"
@@ -27,7 +26,7 @@ const (
 // twice more on a new one if that got lost.
 func (s *session) secure(ctx context.Context, web *facts.Web, c *tls.Conn, again bool) {
 	start := "https://" + s.hostPort("https", s.target.Port) + "/"
-	c.SetDeadline(time.Now().Add(s.Timeout))
+	c.SetDeadline(s.until(ctx))
 	web.Secure = s.follow(ctx, start, c)
 	for range 2 {
 		if h := web.Secure[0]; !again || h.Err == "" || h.NotHTTP || ctx.Err() != nil {
@@ -83,7 +82,7 @@ func (s *session) get(ctx context.Context, raw string, c net.Conn) facts.Hop {
 	}
 	if c == nil {
 		if c, err = s.open(ctx, u); err != nil {
-			hop.Err, hop.NoConn = dialError(err), true
+			hop.Err, hop.NoConn = because(ctx, err, dialError), true
 			return hop
 		}
 	}
@@ -97,12 +96,12 @@ func (s *session) get(ctx context.Context, raw string, c net.Conn) facts.Hop {
 	req.Header.Set("Accept", "text/html,*/*;q=0.8")
 	req.Close = true
 	if err := req.Write(c); err != nil {
-		hop.Err = webError(err)
+		hop.Err = because(ctx, err, webError)
 		return hop
 	}
 	resp, err := http.ReadResponse(bufio.NewReader(io.LimitReader(c, maxBytes)), req)
 	if err != nil {
-		hop.Err, hop.NotHTTP = webError(err), malformed(err)
+		hop.Err, hop.NotHTTP = because(ctx, err, webError), malformed(err)
 		return hop
 	}
 	resp.Body.Close()
@@ -149,7 +148,7 @@ func (s *session) open(ctx context.Context, u *url.URL) (net.Conn, error) {
 	if err != nil {
 		return nil, err
 	}
-	c.SetDeadline(time.Now().Add(s.Timeout))
+	c.SetDeadline(s.until(ctx))
 	if u.Scheme == "http" {
 		return c, nil
 	}

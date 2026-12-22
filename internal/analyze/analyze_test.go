@@ -352,6 +352,42 @@ func TestTimeoutIsNotMissingHTTPS(t *testing.T) {
 	}
 }
 
+// What a slow server left open is a gap with a way out, never a good result.
+func TestSlowServerIsIncomplete(t *testing.T) {
+	n := newInternet(t)
+	n.serve("www.example.com", ca.Leaf([]string{"www.example.com"}), ca)
+	o := n.options("www.example.com")
+	o.HostTimeout = 300 * time.Millisecond
+	var conns atomic.Int32
+	o.Prober.Dial = func(ctx context.Context, network, addr string) (net.Conn, error) {
+		if conns.Add(1) > 3 {
+			<-ctx.Done()
+			return nil, &net.OpError{Op: "dial", Err: ctx.Err()}
+		}
+		return (&net.Dialer{}).DialContext(ctx, network, addr)
+	}
+	var steps []string
+	o.Progress = func(s Step) { steps = append(steps, s.Stage+" "+s.Host) }
+	rep := scan(t, o)
+	if !slices.Equal(steps, []string{"start www.example.com", "check www.example.com", "done "}) {
+		t.Errorf("%q", steps)
+	}
+	if v := scanner.ComputeReadiness(rep).Verdict; v != scanner.VerdictIncomplete {
+		t.Errorf("verdict %s", v)
+	}
+	if scanner.EvaluateGate(rep, true, scanner.SeverityCritical).Passed {
+		t.Error("the gate passed")
+	}
+	if len(rep.Gaps()) == 0 {
+		t.Fatal("no gap")
+	}
+	for _, g := range rep.Gaps() {
+		if !probe.TooSlow(g.Reason) || !strings.Contains(g.Fix, "--host-timeout") {
+			t.Errorf("%+v", g)
+		}
+	}
+}
+
 func TestOfflineAsksNobody(t *testing.T) {
 	n := newInternet(t)
 	n.serve("example.com", ca.Leaf([]string{"example.com"}, func(c *x509.Certificate) {

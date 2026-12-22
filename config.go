@@ -29,7 +29,7 @@ type fileConfig struct {
 }
 
 var (
-	configScalars = map[string]bool{"fail-on": true, "min-severity": true, "min-days": true, "lang": true, "ca-file": true, "policy": true, "timeout": true, "concurrency": true, "max-hosts": true, "hosts-file": true, "no-discover": true, "discover": true, "strict-hosts": true, "offline": true, "resolver": true}
+	configScalars = map[string]bool{"fail-on": true, "min-severity": true, "min-days": true, "lang": true, "ca-file": true, "policy": true, "timeout": true, "host-timeout": true, "concurrency": true, "max-hosts": true, "hosts-file": true, "no-discover": true, "discover": true, "strict-hosts": true, "offline": true, "resolver": true}
 	configLists   = map[string]bool{"targets": true, "only": true, "skip": true}
 	ignoreKeys    = map[string]bool{"rule": true, "url": true, "reason": true, "until": true}
 )

@@ -8,6 +8,10 @@ First version. The tool was called certgate while it was being written.
   HSTS, DNS and the consistency of several servers.
 - A cipher that is broken and has no forward secrecy either is reported for both, the
   second as a remark: one change to the cipher list fixes them.
+- One server gets 60 seconds in all, or what `--host-timeout` says. Whatever is open
+  then is listed as not checked and never as good. A server that does not answer at
+  first is asked a second time.
+- In a log or a pipe, a line every ten seconds says which server is still being checked.
 - A calendar of the days on which something stops working, and `--at` to look at
   any other day.
 - Finds the hosts of a domain in the public certificate logs.

@@ -411,6 +411,9 @@
     "update: %v; the data you have stays in use": "update: %v; eldeki veriler kullanılmaya devam ediyor",
     "usage: padlockgo discover example.com > hosts.txt": "kullanım: padlockgo discover example.com > hosts.txt",
     "usage: padlockgo rules [ID]": "kullanım: padlockgo rules [ID]",
-    "These ciphers are weak in themselves and reported for that; taking them off the list fixes this as well.": "Bu şifreler zaten zayıf olduğu için ayrıca bildirildi; onları listeden çıkarmak bunu da düzeltir."
+    "These ciphers are weak in themselves and reported for that; taking them off the list fixes this as well.": "Bu şifreler zaten zayıf olduğu için ayrıca bildirildi; onları listeden çıkarmak bunu da düzeltir.",
+    "Checked %d of %d, waiting for %s (%d s)": "Kontrol edildi, %d / %d; beklenen: %s (%d sn)",
+    "Give the server more time with --host-timeout (now %d s), or run PadlockGo closer to it.": "--host-timeout ile sunucuya daha çok süre tanıyın (şu an %d sn) ya da PadlockGo'yu sunucuya daha yakın bir yerden çalıştırın.",
+    "--host-timeout must be between --timeout (%s) and 1h, got %s": "--host-timeout, --timeout (%s) ile 1h arasında olmalı; verilen: %s"
   }
 }
