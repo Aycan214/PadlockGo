@@ -25,7 +25,7 @@ inputs:
     description: 'Extra PadlockGo arguments, e.g. "--no-discover --skip dns.no-caa". Split on spaces.'
     default: ""
   version:
-    description: 'PadlockGo release to use, e.g. v0.1.0. Defaults to the version of this action, or the latest release.'
+    description: 'PadlockGo release to use, e.g. v0.1.0. Defaults to the version of this action, or the latest release. "source" builds the source of this action, which is also what happens while there is no release.'
     default: ""
   comment:
     description: 'Post the result as a pull request comment, updated on every run. Needs `pull-requests: write`.'

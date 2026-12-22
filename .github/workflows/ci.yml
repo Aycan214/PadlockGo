@@ -112,6 +112,16 @@ jobs:
           comment: "false"
           upload-sarif: "false"
 
+      # Without a release the action builds its own source.
+      - uses: ./
+        with:
+          target: tls://localhost:5001
+          args: --offline
+          fail-on: none
+          version: source
+          comment: "false"
+          upload-sarif: "false"
+
       - name: Check the action's outputs
         env:
           VERDICT: ${{ steps.tls.outputs.verdict }}

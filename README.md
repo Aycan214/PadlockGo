@@ -1,18 +1,108 @@
-# PadlockGo
+# ⬡ PadlockGo
 
-A certificate, TLS and HTTPS check for your domains, by Larch Studios. It tells
-you what is broken, and what will break on which day, before your visitors
-notice.
+**Certificate, TLS and HTTPS Check for Your Domains** — *by Larch Studios*
+
+[![Go](https://img.shields.io/badge/go-1.27+-6B8E7A?style=flat-square)](https://go.dev/)
+[![CI](https://github.com/Aycan214/PadlockGo/actions/workflows/ci.yml/badge.svg)](https://github.com/Aycan214/PadlockGo/actions/workflows/ci.yml)
+[![Rules](https://img.shields.io/badge/rules-61-DE8B4B?style=flat-square)](#what-it-finds)
+[![Root stores](https://img.shields.io/badge/root_stores-Chrome_·_Firefox_·_Apple_·_Windows-6B8E7A?style=flat-square)](#what-it-finds)
+[![License: MIT](https://img.shields.io/badge/license-MIT-ECEAE6?style=flat-square)](./LICENSE)
+
+**PadlockGo** tells you what is broken on your servers, and what will break on
+which day, before your visitors notice. Give it a domain: it finds the hosts,
+checks certificates, chains, TLS versions, ciphers, HTTPS and renewal, and gives a
+**Readiness Score (0–100)** with a clear verdict (`READY`, `NEEDS WORK` or
+`NOT READY`) and a fix for every finding. One binary, no account, and your results
+go nowhere.
+
+<p align="center">
+  <img src="./docs/assets/demo.gif" alt="PadlockGo checks four servers of a small shop, finds an expired certificate and one that is about to expire, then shows what would be broken on 15 March 2027" width="880" />
+</p>
+
+**[Quick start](#quick-start-60-seconds)** ·
+**[Benchmarks](#benchmarks)** ·
+**[What breaks, and when](#what-breaks-and-when)** ·
+**[What it finds](#what-it-finds)** ·
+**[Host discovery](#your-hosts-are-found-for-you)** ·
+**[CI usage](#ci-usage)** ·
+**[Mail and internal servers](#mail-databases-and-internal-servers)** ·
+**[Changelog](./CHANGELOG.md)**
 
 > **Early development.** The rules planned for the first release are in and
-> tested against real OpenSSL servers. The first public version is not out yet.
+> tested against real OpenSSL servers.
 
-```sh
-padlockgo example.com                       # find the hosts of a domain and check them all
-padlockgo www.example.com --fail-on high    # one host, as a CI gate
+---
+
+## Benchmarks
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/scorecard-dark.svg">
+  <img alt="PadlockGo against six other TLS checkers. Defects found on 20 servers written after our last fix: PadlockGo 22 of 23, testssl.sh 18, sslyze 17, sslscan 13. Accuracy (F1): PadlockGo 0.98, testssl.sh 0.88, sslyze 0.85, sslscan 0.72. Time per server: PadlockGo 0.3 seconds, testssl.sh 69, sslyze 1.5, sslscan 0.2. Connections per server: PadlockGo 15 to 35, sslscan 57 to 108, testssl.sh 139 to 247, sslyze 662 to 674. Defects on mail, database and chat servers: PadlockGo 16 of 17, 9 in its first run, sslyze 14, testssl.sh 11, sslscan 6. Known vulnerabilities such as Heartbleed: PadlockGo tries none, testssl.sh and sslyze do." src="docs/assets/scorecard-light.svg" width="760">
+</picture>
+
+OpenSSL and curl decide what is wrong with each server, not PadlockGo. Every
+number, where the other tools are better and how to reproduce it:
+**[benchmarks/README.md](./benchmarks/README.md)**.
+
+---
+
+## Quick Start (60 Seconds)
+
+### Install
+
+With [Go](https://go.dev/dl/):
+
+```bash
+go install github.com/Aycan214/padlockgo@latest
 ```
 
-It is a single binary. You need no account, and your results go nowhere.
+Or from the source, which also gets you the example below:
+
+```bash
+git clone https://github.com/Aycan214/PadlockGo.git
+cd PadlockGo
+go build -o padlockgo .        # Windows: go build -o padlockgo.exe .
+./padlockgo install            # puts it on your PATH, no administrator rights
+```
+
+Ready-made downloads for Windows, macOS and Linux come with the first release.
+
+### Your first check
+
+```bash
+padlockgo example.com                        # find the hosts of a domain and check them all
+padlockgo www.example.com                    # one host
+padlockgo www.example.com --at 2027-03-15    # what would be broken on that day?
+padlockgo example.com --html report.html     # a report with filters, to open or share
+```
+
+No server at hand? Try the shop in the recording above, four small servers on your
+own computer:
+
+```bash
+go run ./examples/broken-shop                                            # leave it running
+padlockgo --hosts-file broken-shop.txt --ca-file broken-shop-ca.pem      # in a second terminal
+```
+
+### Reading the result
+
+- **Readiness** is the overall score with a verdict, then one score per area:
+  certificate, chain and browser trust, renewal, protocol versions, ciphers, HTTPS,
+  DNS, and how your servers fit together.
+- **What breaks, and when** lists the dates, with the browsers that are affected.
+- **Findings** go from critical to info, each with the evidence and the fix.
+- **Nothing is left out silently.** If a server doesn't answer, limits connections
+  or gives an unclear answer, the report says what is missing and why. The verdict
+  is then *incomplete* and the gate fails. A finding that PadlockGo can't be sure
+  about is marked **verify** and never fails the gate.
+- **Türkçe rapor:** `--lang tr` (or `PADLOCKGO_LANG=tr`).
+
+| Exit code | Meaning |
+|---|---|
+| 0 | OK |
+| 1 | A gate failed |
+| 2 | Error, or nothing could be checked |
+| 130 | Interrupted |
 
 ## What breaks, and when
 
@@ -66,62 +156,53 @@ It asks crt.sh, and Cert Spotter when crt.sh doesn't answer. Cert Spotter's free
 quota is for personal use; with a key in `PADLOCKGO_CERTSPOTTER_TOKEN` it is asked
 first. `--no-discover` checks only the hosts you name.
 
-## Nothing is left out silently
-
-If a server doesn't answer, limits connections or gives an unclear answer, the
-report says what is missing and why. The verdict is then *incomplete* and the
-gate fails. A finding that PadlockGo can't be sure about is marked **verify** and
-never fails the gate.
-
-| Exit code | Meaning |
-|---|---|
-| 0 | OK |
-| 1 | A gate failed |
-| 2 | Error, or nothing could be checked |
-| 130 | Interrupted |
-
-## In CI
+## CI usage
 
 Certificates break without a commit, so run it every day:
 
 ```yaml
+# .github/workflows/tls.yml
 name: TLS
 on:
   schedule: [{ cron: "0 6 * * *" }]
   workflow_dispatch:
+
 permissions:
   contents: read
-  security-events: write
+  security-events: write   # findings in code scanning
+
 jobs:
   padlockgo:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - uses: Aycan214/padlockgo@v0.1.0
+      - uses: Aycan214/PadlockGo@main
         with:
           target: example.com
           fail-on: high
           min-days: 14
 ```
 
+Until the first release the action builds PadlockGo from source, which takes about
+a minute more. For the inputs and outputs, see [`action.yml`](action.yml).
+
 Anywhere else, run the binary and pick the formats you need:
 
-```sh
+```bash
 padlockgo example.com --fail-on high --output-format json,sarif,junit,gitlab
 ```
 
-`--html report.html` writes a report with filters in one file, `--badge tls.svg` a
-badge, `--baseline old.json` ignores what you know already, and `--lang tr`
-switches to Turkish.
+`--badge tls.svg` writes a badge, and `--baseline old.json` ignores what you know
+already.
 
 Before you install a certificate, check the file. The key is only compared and
 never shown:
 
-```sh
+```bash
 padlockgo fullchain.pem --key privkey.pem
 ```
 
-Internal servers, mail and databases work too:
+## Mail, databases and internal servers
 
 ```sh
 padlockgo https://intranet.corp:8443 --ca-file corp-ca.pem
@@ -173,13 +254,12 @@ again.
   ones; a report tells you when they get old.
 - Only scan servers you are allowed to scan.
 
-## Build it
+## Contributing & License
 
-```sh
-go build -o padlockgo .
-```
+Issues and pull requests are welcome. Run `go test ./...` before sending a
+change. The recording above is made with
+[VHS](https://github.com/charmbracelet/vhs): `vhs docs/assets/demo.tape`.
 
-## License
-
-[MIT](LICENSE). The embedded data and the Go modules have their own licenses; see
-[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+PadlockGo is released under the [MIT License](./LICENSE). The embedded data and the
+Go modules have their own licenses; see
+[THIRD_PARTY_NOTICES.md](./THIRD_PARTY_NOTICES.md).

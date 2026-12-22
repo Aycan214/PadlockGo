@@ -1,5 +1,6 @@
 # Internal planning notes (not published): plan, competitor analysis, benchmarks
-docs/
+docs/*
+!docs/assets/
 
 # Compiled binaries and reports
 /padlockgo
@@ -8,6 +9,8 @@ padlockgo-report*.html
 padlockgo-report*.json
 padlockgo-report*.sarif
 padlockgo-reports/
+broken-shop.txt
+broken-shop-ca.pem
 dist/
 coverage.out
 
@@ -16,3 +19,8 @@ coverage.out
 .env.*
 .vscode/
 .idea/
+
+# Benchmark output
+benchmarks/raw/
+benchmarks/work/
+__pycache__/

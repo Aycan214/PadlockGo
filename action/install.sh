@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Puts the PadlockGo release binary for this runner on the PATH, after checking
-# it against the release's checksums.txt.
+# it against the release's checksums.txt. Without a release, or with version
+# "source", it builds the source that came with this action.
 set -euo pipefail
 
 dir="$RUNNER_TEMP/padlockgo-bin"
@@ -8,16 +9,22 @@ mkdir -p "$dir"
 exe=padlockgo
 [ "${RUNNER_OS:-}" = Windows ] && exe=padlockgo.exe
 
+version="${INPUT_VERSION:-}"
+if [ -z "$version" ] && [[ "${ACTION_REF:-}" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+  version="$ACTION_REF"
+fi
+if [ -z "${INPUT_BINARY:-}" ] && { [ -z "$version" ] || [ "$version" = latest ]; }; then
+  version=$(gh release view --repo Aycan214/padlockgo --json tagName --jq .tagName 2>/dev/null) || version=source
+fi
+
 if [ -n "${INPUT_BINARY:-}" ]; then
   cp "$INPUT_BINARY" "$dir/$exe"
+elif [ "$version" = source ]; then
+  # Every runner of GitHub has Go, and Go fetches the version that go.mod asks
+  # for by itself.
+  command -v go >/dev/null 2>&1 || { echo "::error::There is no release of PadlockGo yet. Add actions/setup-go before this step, so it can be built."; exit 1; }
+  (cd "$GITHUB_ACTION_PATH" && CGO_ENABLED=0 go build -trimpath -o "$dir/$exe" .)
 else
-  version="${INPUT_VERSION:-}"
-  if [ -z "$version" ] && [[ "${ACTION_REF:-}" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-    version="$ACTION_REF"
-  fi
-  if [ -z "$version" ] || [ "$version" = latest ]; then
-    version=$(gh release view --repo Aycan214/padlockgo --json tagName --jq .tagName)
-  fi
   case "${RUNNER_OS:-Linux}" in
     Linux) os=linux ;;
     macOS) os=darwin ;;

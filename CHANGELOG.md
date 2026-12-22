@@ -14,3 +14,6 @@ First version. The tool was called certgate while it was being written.
 - Reports in the terminal and as JSON, SARIF, Markdown, JUnit, HTML, GitLab Code
   Quality, GitHub annotations and SVG badge, in English and Turkish.
 - GitHub Action, config file, baseline and ignore entries with an end date.
+  While there is no release, the Action builds PadlockGo from its source.
+- A comparison with six other tools, with the script that repeats it, in
+  [`benchmarks/`](benchmarks/README.md).

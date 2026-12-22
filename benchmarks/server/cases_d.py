@@ -1,0 +1,31 @@
+"""Set D: written after PadlockGo's fixes from rounds 1 and 2, run once before
+anything was changed because of it. Setups that sets A and B do not have."""
+# --- healthy servers that tempt a checker ----------------------------------
+case("quoted-hsts", web=dict(hsts=['Max-Age=\\"63072000\\" ; IncludeSubDomains']), note="RFC 6797 6.1: names in any case, values may be quoted")
+case("cross-signed", cert=dict(chain="leaf inter cross"), note="an expired cross certificate is sent, the path to the trusted root is fine (Let's Encrypt, 2021)")
+case("chain-order", cert=dict(chain="leaf root inter"), note="RFC 8446 4.4.2: clients should cope with any order")
+case("sha1-root", cert=dict(issuer="inter1", chain="leaf inter1 root1"), note="the signature of a root is not used")
+case("reject-without-sni", web=dict(default_reject=True))
+case("client-preference", tls=dict(prefer="off"))
+case("redirect-308", web=dict(redirect=308))
+case("p384", cert=dict(key="p384"))
+case("hundred-names", cert=dict(names=["hundred-names." + DOMAIN] + [f"n{i}.other.example" for i in range(99)]))
+case("month-left", cert=dict(start=-367, end=30.5))
+
+# --- faults ------------------------------------------------------------------
+case("ecdsa-expired", ["expired"], cert=dict(also="p256", also_with=dict(start=-95, end=-5)), note="the RSA certificate is fine, clients that prefer ECDSA see the old one")
+case("ecdsa-wrong-name", ["wrong_host"], cert=dict(also="p256", also_with=dict(names=["old.other.example"])))
+case("client-only", ["not_trusted"], cert=dict(eku="clientAuth"), note="BR 7.1.2.7: serverAuth is required")
+case("name-constraint", ["not_trusted"], cert=dict(issuer="ncinter"), note="RFC 5280 4.2.1.10")
+case("path-length", ["not_trusted"], cert=dict(issuer="deepinter", chain="leaf deepinter inter0"), note="RFC 5280 4.2.1.9")
+case("weak-intermediate", ["weak_key"], stack="old", cert=dict(issuer="smallinter"))
+case("rc4-last", ["rc4"], stack="old", tls=dict(ciphers="ECDHE-RSA-AES128-GCM-SHA256:ECDHE-RSA-AES256-GCM-SHA384:ECDHE-RSA-AES128-SHA256:ECDHE-RSA-AES256-SHA384:ECDHE-RSA-AES128-SHA:ECDHE-RSA-AES256-SHA:ECDHE-RSA-RC4-SHA", prefer="off"))
+case("rc4-md5-static", ["rc4", "static_rsa"], stack="old", tls=dict(ciphers="ECDHE-RSA-AES128-GCM-SHA256:RC4-MD5"))
+case("version-hole", ["tls10"], tls=dict(protocols="TLSv1 TLSv1.3", ciphers=MODERN["ciphers"] + ":ECDHE-RSA-AES128-SHA:@SECLEVEL=0"), note="TLS 1.0 and 1.3, nothing between")
+case("only-tls11", ["tls11"], stack="old", tls=dict(protocols="TLSv1.1", ciphers="ECDHE-RSA-AES128-SHA"))
+case("dh-1536", ["weak_dh"], tls=dict(protocols="TLSv1.2", ciphers=OLDOK["ciphers"] + ":DHE-RSA-AES128-GCM-SHA256:@SECLEVEL=0", dh=1536))
+case("redirect-stays", ["no_redirect"], web=dict(plain="home"), note="http:// redirects to another http:// page")
+case("redirect-loop", ["downgrade"], web=dict(back=True), note="https:// sends to http://, which sends back")
+case("hsts-no-age", ["no_hsts"], web=dict(hsts=["includeSubDomains"]), note="max-age is required")
+case("second-server-other-name", ["wrong_host"], web=dict(second="othername"))
+case("two-days-of-thirty", ["renew_now"], cert=dict(start=-28, end=2.4))
