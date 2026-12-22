@@ -30,6 +30,9 @@ func (e *eval) addresses() {
 	}
 	for _, s := range e.h.Servers {
 		addr := s.Addr.String()
+		if s.Err != "" && s.Addr.IsLoopback() {
+			continue // "localhost" is ::1 as well, and few test servers listen there
+		}
 		if s.Err != "" {
 			f := e.add("fleet.address-down", addr, i18n.Tf("%s: %s.", addr, i18n.T(s.Err)))
 			f.Confidence = scanner.ConfidenceLikely

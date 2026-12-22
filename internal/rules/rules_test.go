@@ -873,3 +873,16 @@ func TestTwoCertificates(t *testing.T) {
 		t.Errorf("%q", got)
 	}
 }
+
+// "localhost" is 127.0.0.1 and ::1; most test servers listen on one of them.
+func TestLoopbackAddressDown(t *testing.T) {
+	w := healthy()
+	w.h.Servers = []facts.Server{{Addr: netip.MustParseAddr("127.0.0.1"), Chain: w.h.Chains[0].Chain}, {Addr: netip.MustParseAddr("::1"), Err: "refused"}}
+	if got := Run(w.Input); len(got) > 0 {
+		t.Errorf("%+v", got)
+	}
+	w.h.Servers[1].Addr = netip.MustParseAddr("2001:db8::1")
+	if got := Run(w.Input); len(got) != 1 {
+		t.Errorf("%+v", got)
+	}
+}

@@ -230,10 +230,31 @@ func Servers(rep *scanner.Report) []Server {
 	return out
 }
 
+// nameParts splits "CN=a,O=b\, c" at the commas that are not escaped, and
+// takes the escapes out (RFC 2253).
+func nameParts(dn string) []string {
+	out := []string{""}
+	escaped := false
+	for _, r := range dn {
+		switch {
+		case escaped:
+			out[len(out)-1] += string(r)
+			escaped = false
+		case r == '\\':
+			escaped = true
+		case r == ',' || r == '+':
+			out = append(out, "")
+		default:
+			out[len(out)-1] += string(r)
+		}
+	}
+	return out
+}
+
 // commonName shortens "CN=R12,O=Let's Encrypt,C=US" to "Let's Encrypt R12".
 func commonName(dn string) string {
 	cn, o := "", ""
-	for _, part := range strings.Split(dn, ",") {
+	for _, part := range nameParts(dn) {
 		if v, ok := strings.CutPrefix(part, "CN="); ok && cn == "" {
 			cn = v
 		}
@@ -244,7 +265,7 @@ func commonName(dn string) string {
 	switch {
 	case cn == "":
 		return cmp.Or(o, dn)
-	case o == "" || strings.Contains(cn, strings.Fields(o)[0]):
+	case strings.TrimSpace(o) == "" || strings.Contains(cn, strings.TrimRight(strings.Fields(o)[0], ",.")):
 		return cn
 	}
 	return o + " " + cn

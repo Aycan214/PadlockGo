@@ -169,9 +169,10 @@ func dayText(d Day) string {
 	return i18n.Date(d.Date)
 }
 
-// mdText escapes characters that would break a Markdown table or inject HTML.
+// mdText escapes characters that would break a Markdown table or inject HTML,
+// a link or an image.
 func mdText(s string) string {
-	return strings.NewReplacer("|", `\|`, "<", "&lt;", ">", "&gt;", "\n", " ").Replace(s)
+	return strings.NewReplacer("[", `\[`, "`", "\\`", "|", `\|`, "<", "&lt;", ">", "&gt;", "\n", " ").Replace(s)
 }
 
 // mdCode makes s safe inside a single-backtick code span within a table.

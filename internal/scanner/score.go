@@ -2,6 +2,7 @@ package scanner
 
 import (
 	"math"
+	"slices"
 
 	"github.com/Aycan214/certgate/internal/i18n"
 )
@@ -162,6 +163,9 @@ func ComputeReadiness(r *Report) Readiness {
 	}
 	if weights > 0 {
 		out.Score = int(math.Round(total / weights))
+	}
+	if len(penalty) > 0 && out.Score == 100 && slices.ContainsFunc(r.Findings, func(f Finding) bool { return f.Severity > SeverityInfo }) {
+		out.Score = 99 // 100 is for a run without anything to do
 	}
 	if critical > 0 {
 		out.Score = min(out.Score, 39)

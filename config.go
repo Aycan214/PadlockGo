@@ -96,7 +96,8 @@ func parseConfig(data []byte) (*fileConfig, error) {
 		}
 		text := strings.TrimSpace(line)
 
-		if indent == 0 {
+		// A list may stand under its key without indentation.
+		if indent == 0 && !(block != "" && (text == "-" || strings.HasPrefix(text, "- "))) {
 			if err := flush(); err != nil {
 				return nil, err
 			}

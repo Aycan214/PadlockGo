@@ -66,13 +66,16 @@ func ParseTarget(raw string) (t facts.Target, domain bool, err error) {
 		if err != nil || n < 1 || n > 65535 {
 			return bad("the port is not a number between 1 and 65535")
 		}
-		if t.Port = n; strings.HasSuffix(raw, ":80") || strings.HasPrefix(strings.ToLower(s), "http://") && n == 80 {
-			t.Port = 443
+		if t.Port = n; n == 80 && t.Scheme == "https" {
+			t.Port = 443 // port 80 is always checked along with it
 		}
 	}
 	if ip, err := netip.ParseAddr(host); err == nil {
 		t.Host = ip.String()
 		return t, false, nil
+	}
+	if strings.HasPrefix(host, "-") {
+		return bad("a host name can't begin with a hyphen (is this a mistyped option? see certgate -h)")
 	}
 	if strings.HasPrefix(host, "*.") {
 		return bad("give a real host instead of a wildcard")

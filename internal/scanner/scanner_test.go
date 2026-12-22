@@ -162,3 +162,22 @@ func TestSanitizeEvidence(t *testing.T) {
 		t.Errorf("%q", got)
 	}
 }
+
+// 100 says that there is nothing to do.
+func TestFullScoreNeedsNoFindings(t *testing.T) {
+	r := &Report{Coverage: Coverage{Hosts: 1, Checked: 1}}
+	for _, c := range AllCategories {
+		r.Checks = append(r.Checks, CheckResult{ID: string(c), Category: c, Status: StatusOK})
+	}
+	if got := ComputeReadiness(r).Score; got != 100 {
+		t.Errorf("%d", got)
+	}
+	r.Findings = []Finding{NewFinding(Rule{ID: "dns.x", Category: CategoryDNS, Severity: SeverityInfo}, "u", "h", "", "")}
+	if got := ComputeReadiness(r).Score; got != 100 {
+		t.Errorf("a remark costs points: %d", got)
+	}
+	r.Findings = []Finding{NewFinding(Rule{ID: "dns.x", Category: CategoryDNS, Severity: SeverityLow}, "u", "h", "", "")}
+	if got := ComputeReadiness(r).Score; got != 99 {
+		t.Errorf("%d", got)
+	}
+}

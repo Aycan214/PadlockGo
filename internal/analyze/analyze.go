@@ -33,6 +33,9 @@ import (
 	"github.com/Aycan214/certgate/internal/version"
 )
 
+// foundPort is where hosts that nobody named are checked; tests change it.
+var foundPort = 443
+
 // Options says what to check and how.
 type Options struct {
 	// Name is the target as the report shows it.
@@ -270,10 +273,10 @@ func (r *run) discover(ctx context.Context) []facts.Target {
 			outside[o] = true
 		}
 		for _, h := range res.Hosts {
-			found = append(found, facts.Target{Scheme: "https", Host: h, Port: 443, Origin: facts.FromCT})
+			found = append(found, facts.Target{Scheme: "https", Host: h, Port: foundPort, Origin: facts.FromCT})
 		}
 		if www := "www." + d; !slices.Contains(res.Hosts, www) {
-			found = append(found, facts.Target{Scheme: "https", Host: www, Port: 443, Origin: facts.FromGuess})
+			found = append(found, facts.Target{Scheme: "https", Host: www, Port: foundPort, Origin: facts.FromGuess})
 		}
 		// If any name resolves, a host from the logs may be long gone.
 		if ok, err := r.DNS.Exists(ctx, "certgate-"+strings.ToLower(rand.Text())[:12]+"."+d); err == nil && ok {
@@ -333,7 +336,7 @@ func (r *run) fromCertificates(known []facts.Target) []facts.Target {
 				}
 				have[name] = true
 				if len(known)+len(out) < r.MaxHosts {
-					out = append(out, facts.Target{Scheme: "https", Host: name, Port: 443, Origin: facts.FromSAN})
+					out = append(out, facts.Target{Scheme: "https", Host: name, Port: foundPort, Origin: facts.FromSAN})
 				}
 			}
 		}

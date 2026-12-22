@@ -1,0 +1,403 @@
+package analyze
+
+import (
+	"context"
+	"crypto/rand"
+	"crypto/tls"
+	"crypto/x509"
+	"errors"
+	"io"
+	"log"
+	"math/big"
+	"net"
+	"net/http"
+	"net/netip"
+	"slices"
+	"strings"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/Aycan214/certgate/internal/certfile"
+	"github.com/Aycan214/certgate/internal/discover"
+	"github.com/Aycan214/certgate/internal/facts"
+	"github.com/Aycan214/certgate/internal/probe"
+	"github.com/Aycan214/certgate/internal/scanner"
+	"github.com/Aycan214/certgate/internal/testpki"
+)
+
+var (
+	now  = testpki.Now
+	root = testpki.Root("Good Root", testpki.P384)
+	ca   = root.CA("Good CA", testpki.P384)
+)
+
+// internet is a small one: names, servers, DNS and the CA's files.
+type internet struct {
+	t     *testing.T
+	port  int // all servers share one port on different loopback addresses
+	names map[string]string
+	caa   map[string][]facts.CAA
+	cname map[string]string
+	files map[string][]byte
+	logs  *discover.Result
+	asked atomic.Int32
+}
+
+func newInternet(t *testing.T) *internet {
+	return &internet{t: t, names: map[string]string{}, caa: map[string][]facts.CAA{"example.com": {{Tag: "issue", Value: "good.example"}}}, cname: map[string]string{}, files: map[string][]byte{}}
+}
+
+// serve starts a website for name.
+func (n *internet) serve(name string, chain ...*testpki.Pair) {
+	n.t.Helper()
+	addr := netip.AddrFrom4([4]byte{127, 0, 0, byte(len(n.names) + 1)}).String()
+	l, err := net.Listen("tcp", net.JoinHostPort(addr, itoa(n.port)))
+	if err != nil {
+		n.t.Skip("this system has only one loopback address: ", err)
+	}
+	n.port = l.Addr().(*net.TCPAddr).Port
+	n.names[name] = addr
+	var raw [][]byte
+	for _, c := range chain {
+		raw = append(raw, c.Cert.Raw)
+	}
+	cfg := &tls.Config{Certificates: []tls.Certificate{{Certificate: raw, PrivateKey: chain[0].Key}}, Time: func() time.Time { return now }}
+	s := &http.Server{ErrorLog: log.New(io.Discard, "", 0), Handler: http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
+	})}
+	go s.Serve(tls.NewListener(l, cfg))
+	n.t.Cleanup(func() { s.Close() })
+}
+
+func itoa(n int) string { return big.NewInt(int64(n)).String() }
+
+func (n *internet) CAA(_ context.Context, host string) ([]facts.CAA, string, error) {
+	n.asked.Add(1)
+	for name := host; name != ""; _, name, _ = strings.Cut(name, ".") {
+		if r := n.caa[name]; r != nil {
+			return r, name, nil
+		}
+	}
+	return nil, "", nil
+}
+
+func (n *internet) CNAME(_ context.Context, host string) ([]string, bool, error) {
+	n.asked.Add(1)
+	if to := n.cname[host]; to != "" {
+		return []string{to}, n.names[to] == "", nil
+	}
+	return nil, true, nil
+}
+
+func (n *internet) Exists(_ context.Context, host string) (bool, error) {
+	n.asked.Add(1)
+	return false, nil
+}
+
+func (n *internet) options(names ...string) Options {
+	p := probe.New(2*time.Second, "test")
+	p.PlainPort = 1
+	p.Lookup = func(_ context.Context, host string) ([]netip.Addr, error) {
+		if a := n.names[host]; a != "" {
+			return []netip.Addr{netip.MustParseAddr(a)}, nil
+		}
+		return nil, &net.DNSError{IsNotFound: true}
+	}
+	b := testpki.Bundle(root)
+	o := Options{Name: strings.Join(names, ", "), Prober: p, DNS: n, Data: b, Now: func() time.Time { return now },
+		Skip: []string{"trust.ct"}, // the certificates here are in no log
+		Get: func(_ context.Context, url string, _ int64) ([]byte, error) {
+			n.asked.Add(1)
+			if f := n.files[url]; f != nil {
+				return f, nil
+			}
+			return nil, errors.New("HTTP 404")
+		},
+		Discover: func(context.Context, string, time.Time) *discover.Result {
+			n.asked.Add(1)
+			return n.logs
+		}}
+	for _, name := range names {
+		o.Targets = append(o.Targets, facts.Target{Scheme: "https", Host: name, Port: n.port, Origin: facts.Given})
+	}
+	return o
+}
+
+func scan(t *testing.T, o Options) *scanner.Report {
+	t.Helper()
+	rep, err := Run(context.Background(), o)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return rep
+}
+
+func ids(rep *scanner.Report) []string {
+	var out []string
+	for _, f := range rep.Findings {
+		out = append(out, f.RuleID)
+	}
+	return out
+}
+
+func TestHealthy(t *testing.T) {
+	n := newInternet(t)
+	n.serve("www.example.com", ca.Leaf([]string{"www.example.com"}), ca)
+	rep := scan(t, n.options("www.example.com"))
+	if len(rep.Findings) > 0 || len(rep.Coverage.NotChecked) > 0 || rep.Coverage.Checked != 1 {
+		t.Errorf("%v %+v", ids(rep), rep.Coverage)
+	}
+	if r := scanner.ComputeReadiness(rep); r.Score != 100 || r.Verdict != scanner.VerdictReady {
+		t.Errorf("%+v", r)
+	}
+	e := rep.Endpoints[0]
+	if e.Certificate == nil || e.Certificate.DaysLeft != 79 || e.Protocols["TLS 1.3"] != "yes" || len(e.Chain) != 3 || !e.Trust["chrome"].Trusted || e.HSTS == "" {
+		t.Errorf("%+v", e)
+	}
+	if len(rep.Checks) != len(scanner.AllCategories) {
+		t.Errorf("%+v", rep.Checks)
+	}
+}
+
+// The missing intermediate is fetched from the address in the certificate, so
+// the finding can say what is wrong instead of "untrusted".
+func TestIncompleteChain(t *testing.T) {
+	n := newInternet(t)
+	aia := func(c *x509.Certificate) { c.IssuingCertificateURL = []string{"http://ca.example/ca.crt"} }
+	n.serve("www.example.com", ca.Leaf([]string{"www.example.com"}, aia))
+	n.files["http://ca.example/ca.crt"] = ca.Cert.Raw
+	rep := scan(t, n.options("www.example.com"))
+	if got := ids(rep); !slices.Equal(got, []string{"trust.incomplete-chain"}) || !strings.Contains(rep.Findings[0].Evidence, "Good CA") {
+		t.Errorf("%v %+v", got, rep.Findings)
+	}
+	// A wrong file at that address must not be believed.
+	n.files["http://ca.example/ca.crt"] = testpki.Root("Good CA", testpki.P384).Cert.Raw
+	if got := ids(scan(t, n.options("www.example.com"))); !slices.Equal(got, []string{"trust.untrusted"}) {
+		t.Errorf("%v", got)
+	}
+}
+
+func TestRevoked(t *testing.T) {
+	n := newInternet(t)
+	leaf := ca.Leaf([]string{"www.example.com"}, func(c *x509.Certificate) { c.CRLDistributionPoints = []string{"http://ca.example/crl"} })
+	n.serve("www.example.com", leaf, ca)
+	rep := scan(t, n.options("www.example.com"))
+	if len(rep.Findings) > 0 || len(rep.Gaps()) != 1 || rep.Gaps()[0].What != "revocation" {
+		t.Errorf("a list that is not there: %v %+v", ids(rep), rep.Gaps())
+	}
+	if g := scanner.EvaluateGate(rep, true, scanner.SeverityHigh); g.Passed {
+		t.Error("the gate passed without the revocation list")
+	}
+	l := &x509.RevocationList{Number: big.NewInt(1), ThisUpdate: now, NextUpdate: now.AddDate(0, 0, 7), RevokedCertificateEntries: []x509.RevocationListEntry{{SerialNumber: leaf.Cert.SerialNumber, RevocationTime: now.Add(-time.Hour), ReasonCode: 1}}}
+	n.files["http://ca.example/crl"], _ = x509.CreateRevocationList(rand.Reader, l, ca.Cert, ca.Key)
+	if got := ids(scan(t, n.options("www.example.com"))); !slices.Equal(got, []string{"trust.revoked"}) {
+		t.Errorf("%v", got)
+	}
+	o := n.options("www.example.com")
+	o.Skip = append(o.Skip, "trust.revoked")
+	delete(n.files, "http://ca.example/crl")
+	if rep := scan(t, o); len(rep.Gaps()) > 0 {
+		t.Errorf("a skipped rule still asks: %+v", rep.Gaps())
+	}
+}
+
+func TestDiscovery(t *testing.T) {
+	n := newInternet(t)
+	n.serve("example.com", ca.Leaf([]string{"example.com", "san-only.example.com", "other.org"}), ca)
+	n.serve("shop.example.com", ca.Leaf([]string{"shop.example.com"}, testpki.Until(now.Add(-testpki.Day), 90)), ca)
+	n.serve("san-only.example.com", ca.Leaf([]string{"san-only.example.com"}), ca)
+	n.cname["old.example.com"] = "gone.host.example"
+	n.logs = &discover.Result{Hosts: []string{"example.com", "gone.example.com", "old.example.com", "shop.example.com"}, Outside: []string{"other.org"}, Wildcards: []string{"*.dev.example.com"},
+		Sources: []discover.Source{{Name: "crt.sh", Status: "ok", Names: 4}}}
+	o := n.options("example.com")
+	o.Domains = []string{"example.com"}
+	defer func(p int) { foundPort = p }(foundPort)
+	foundPort = n.port // the servers here can't use 443
+	rep := scan(t, o)
+	c := rep.Coverage
+	if !slices.Equal(c.Retired, []string{"gone.example.com"}) || !slices.Equal(c.Outside, []string{"other.org"}) || len(c.Sources) != 1 {
+		t.Errorf("%+v", c)
+	}
+	got := map[string]string{}
+	for _, f := range rep.Findings {
+		got[f.Host] += f.RuleID + " "
+	}
+	if got["shop.example.com"] != "cert.expired " || got["old.example.com"] != "dns.dangling-cname " || len(got) != 2 {
+		t.Errorf("%v", got)
+	}
+	var hosts []string
+	for _, e := range rep.Endpoints {
+		hosts = append(hosts, e.Host+" "+e.Origin)
+	}
+	if !slices.Contains(hosts, "san-only.example.com san") || hosts[0] != "example.com given" {
+		t.Errorf("%v", hosts)
+	}
+}
+
+func TestMaxHosts(t *testing.T) {
+	n := newInternet(t)
+	n.serve("example.com", ca.Leaf([]string{"example.com"}), ca)
+	n.logs = &discover.Result{Hosts: []string{"a.example.com", "b.example.com", "x.y.example.com"}, Sources: []discover.Source{{Name: "crt.sh", Status: "ok"}}}
+	o := n.options("example.com")
+	o.Domains, o.MaxHosts = []string{"example.com"}, 2
+	rep := scan(t, o)
+	if g := rep.Gaps(); len(g) != 1 || g[0].Status != "limit" || !strings.Contains(g[0].Reason, "3 more") {
+		t.Errorf("%+v", g)
+	}
+}
+
+// If no source answers, the result is incomplete and not "one host, all fine".
+func TestDiscoveryFails(t *testing.T) {
+	n := newInternet(t)
+	n.serve("example.com", ca.Leaf([]string{"example.com"}), ca)
+	n.logs = &discover.Result{Sources: []discover.Source{{Name: "crt.sh", Status: "failed", Note: "no answer in time"}}}
+	o := n.options("example.com")
+	o.Domains = []string{"example.com"}
+	rep := scan(t, o)
+	if r := scanner.ComputeReadiness(rep); r.Verdict != scanner.VerdictIncomplete || !strings.Contains(rep.Gaps()[0].Reason, "no answer in time") {
+		t.Errorf("%+v %+v", r, rep.Gaps())
+	}
+}
+
+func TestUnreachable(t *testing.T) {
+	n := newInternet(t)
+	n.serve("example.com", ca.Leaf([]string{"example.com"}), ca)
+	n.names["down.example.com"] = "127.0.0.99"
+	rep := scan(t, n.options("example.com", "down.example.com", "typo.example.com"))
+	if len(rep.Gaps()) != 2 || rep.Coverage.Checked != 1 || rep.Coverage.Hosts != 3 {
+		t.Errorf("%+v", rep.Coverage)
+	}
+	for _, g := range rep.Gaps() {
+		if g.Reason == "" || g.Fix == "" {
+			t.Errorf("%+v", g)
+		}
+	}
+	// The same as found in the logs: listed, but the verdict stands.
+	o := n.options("example.com", "down.example.com")
+	o.Targets[1].Origin = facts.FromCT
+	rep = scan(t, o)
+	if len(rep.Gaps()) != 0 || len(rep.Coverage.NotChecked) != 1 {
+		t.Errorf("%+v", rep.Coverage)
+	}
+	o.StrictHosts = true
+	if rep = scan(t, o); len(rep.Gaps()) != 1 {
+		t.Errorf("--strict-hosts: %+v", rep.Coverage)
+	}
+}
+
+func TestOfflineAsksNobody(t *testing.T) {
+	n := newInternet(t)
+	n.serve("example.com", ca.Leaf([]string{"example.com"}, func(c *x509.Certificate) {
+		c.CRLDistributionPoints, c.IssuingCertificateURL = []string{"http://ca.example/crl"}, []string{"http://ca.example/ca.crt"}
+	}))
+	o := n.options("example.com")
+	o.Offline, o.Domains = true, []string{"example.com"}
+	rep := scan(t, o)
+	if n.asked.Load() != 0 {
+		t.Errorf("%d questions to the outside", n.asked.Load())
+	}
+	if len(rep.Notes) == 0 {
+		t.Error("the report does not say what --offline leaves out")
+	}
+}
+
+func TestAt(t *testing.T) {
+	n := newInternet(t)
+	n.serve("www.example.com", ca.Leaf([]string{"www.example.com"}), ca)
+	o := n.options("www.example.com")
+	o.At = now.AddDate(0, 0, 90)
+	rep := scan(t, o)
+	if got := ids(rep); !slices.Equal(got, []string{"cert.expired"}) {
+		t.Errorf("%v", got)
+	}
+	if rep.Endpoints[0].Certificate.DaysLeft >= 0 {
+		t.Errorf("%+v", rep.Endpoints[0].Certificate)
+	}
+}
+
+func TestFile(t *testing.T) {
+	leaf := ca.Leaf([]string{"www.example.com"})
+	n := newInternet(t)
+	o := n.options()
+	o.Files = []certfile.File{{Path: "chain.pem", Certs: []*x509.Certificate{leaf.Cert}, KeyMismatch: true}}
+	rep := scan(t, o)
+	if got := ids(rep); !slices.Equal(got, []string{"cert.key-mismatch", "trust.untrusted"}) {
+		t.Errorf("%v", got)
+	}
+	for _, c := range rep.Checks {
+		if c.Category == scanner.CategoryProtocol && (c.Status != scanner.StatusNotApplicable || c.Note == "") {
+			t.Errorf("%+v", c)
+		}
+	}
+	if rep.Coverage.Checked != 1 || rep.Endpoints[0].URL != "chain.pem" {
+		t.Errorf("%+v", rep.Coverage)
+	}
+}
+
+func TestOnlyAndSkip(t *testing.T) {
+	n := newInternet(t)
+	n.serve("www.example.com", testpki.SelfSigned([]string{"other.example.com"}))
+	o := n.options("www.example.com")
+	o.Only = []string{"cert"}
+	if got := ids(scan(t, o)); !slices.Equal(got, []string{"cert.name-mismatch", "cert.self-signed"}) {
+		t.Errorf("%v", got)
+	}
+	o.Skip = []string{"cert.name*"}
+	if got := ids(scan(t, o)); !slices.Equal(got, []string{"cert.self-signed"}) {
+		t.Errorf("%v", got)
+	}
+}
+
+func TestInterrupted(t *testing.T) {
+	n := newInternet(t)
+	n.serve("www.example.com", ca.Leaf([]string{"www.example.com"}), ca)
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	rep, err := Run(ctx, n.options("www.example.com"))
+	if err != nil || !rep.Interrupted || scanner.EvaluateGate(rep, true, scanner.SeverityHigh).Passed {
+		t.Errorf("%v %+v", err, rep)
+	}
+}
+
+func TestParseTarget(t *testing.T) {
+	for in, want := range map[string]string{
+		"example.com":                     "https://example.com:443 domain",
+		" Example.COM. ":                  "https://example.com:443 domain",
+		"example.co.uk":                   "https://example.co.uk:443 domain",
+		"www.example.com":                 "https://www.example.com:443",
+		"example.com:8443":                "https://example.com:8443",
+		"https://example.com/shop?a=b":    "https://example.com:443",
+		"http://example.com":              "https://example.com:443",
+		"http://example.com:80/":          "https://example.com:443",
+		"https://user:pw@example.com:444": "https://example.com:444",
+		"example.com/path":                "https://example.com:443 domain",
+		"smtp://mail.example.com":         "smtp://mail.example.com:25",
+		"submission://mail.example.com":   "submission://mail.example.com:587",
+		"postgresql://db.example.com":     "postgres://db.example.com:5432",
+		"tls://example.com:993":           "tls://example.com:993",
+		"müller.de":                       "https://xn--mller-kva.de:443 domain",
+		"localhost":                       "https://localhost:443",
+		"localhost:8443":                  "https://localhost:8443",
+		"example.com:80":                  "https://example.com:443",
+		"tls://example.com:80":            "tls://example.com:80",
+		"192.0.2.1":                       "https://192.0.2.1:443",
+		"192.0.2.1:8443":                  "https://192.0.2.1:8443",
+		"[2001:db8::1]:8443":              "https://[2001:db8::1]:8443",
+		"2001:db8::1":                     "https://[2001:db8::1]:443",
+	} {
+		got, domain, err := ParseTarget(in)
+		s := got.URL()
+		if domain {
+			s += " domain"
+		}
+		if err != nil || s != want {
+			t.Errorf("%q: %s, %v; want %s", in, s, err, want)
+		}
+	}
+	for _, in := range []string{"", "  ", "*.example.com", "exa mple.com", "ldap://example.com", "example.com:99999", "example.com:x", "https://", "a@b.com", "--fail"} {
+		if got, _, err := ParseTarget(in); err == nil {
+			t.Errorf("%q was accepted as %s", in, got.URL())
+		}
+	}
+}
