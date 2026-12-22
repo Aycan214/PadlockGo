@@ -9,6 +9,7 @@ import (
 	"cmp"
 	"crypto/ecdsa"
 	"crypto/x509"
+	"errors"
 	"slices"
 	"strings"
 	"time"
@@ -156,15 +157,16 @@ func (e *Engine) Evaluate(leaf *x509.Certificate, others []*x509.Certificate, at
 	var res Result
 	if e.private != nil {
 		opts.Roots = e.private
-		if chains, err := leaf.Verify(opts); err == nil {
-			res.Private, res.PrivateChain = true, chains[0]
+		chains, _ := leaf.Verify(opts)
+		if i := slices.IndexFunc(chains, forServers); i >= 0 {
+			res.Private, res.PrivateChain = true, chains[i]
 		}
 	}
 	for _, s := range data.Stores {
 		opts.Roots = e.pools[s]
 		v := Verdict{Store: s, Why: Unknown}
-		chains, err := leaf.Verify(opts)
-		if err == nil {
+		chains, _ := leaf.Verify(opts)
+		if chains = slices.DeleteFunc(chains, func(c []*x509.Certificate) bool { return !forServers(c) }); len(chains) > 0 {
 			v = e.best(s, leaf, chains, when, issued)
 		}
 		res.Verdicts = append(res.Verdicts, v)
@@ -304,6 +306,86 @@ func (e *Engine) Missing(leaf *x509.Certificate, others []*x509.Certificate) *x5
 		c = next
 	}
 	return nil
+}
+
+// forServers reports whether every intermediate on the path may issue server
+// certificates. The use of the server certificate itself has its own rule.
+func forServers(chain []*x509.Certificate) bool {
+	for _, c := range chain[1:max(1, len(chain)-1)] {
+		if !servers(c) {
+			return false
+		}
+	}
+	return true
+}
+
+func servers(ca *x509.Certificate) bool {
+	return len(ca.ExtKeyUsage)+len(ca.UnknownExtKeyUsage) == 0 || slices.ContainsFunc(ca.ExtKeyUsage, func(u x509.ExtKeyUsage) bool {
+		return u == x509.ExtKeyUsageServerAuth || u == x509.ExtKeyUsageAny
+	})
+}
+
+// Fault is the reason why a complete path to a root does not count.
+type Fault string
+
+const (
+	FaultNotCA     Fault = "not-ca"    // the issuer may not sign certificates
+	FaultSignature Fault = "signature" // the issuer has the right name, but did not sign it
+	FaultDepth     Fault = "depth"     // more CAs below it than it allows
+	FaultNames     Fault = "names"     // the CA may only issue for other names
+	FaultUsage     Fault = "usage"     // the CA may not issue server certificates
+)
+
+// Broken walks up from leaf like Missing. If the path reaches a root and is
+// still not valid, it returns the CA at which it breaks and the reason.
+func (e *Engine) Broken(leaf *x509.Certificate, others []*x509.Certificate) (*x509.Certificate, Fault) {
+	var at *x509.Certificate
+	var why Fault
+	c := leaf
+	for below := range 10 {
+		if e.isRoot(c) {
+			return at, why
+		}
+		ca := e.Issuer(c, others)
+		if ca == nil || ca.Equal(c) {
+			break // the path does not reach a root
+		}
+		if why == "" {
+			if why = fault(leaf, c, ca, below, e.isRoot(ca)); why != "" {
+				at = ca
+			}
+		}
+		c = ca
+	}
+	return nil, ""
+}
+
+// fault checks one step: ca signed child and has below CAs beneath it.
+func fault(leaf, child, ca *x509.Certificate, below int, root bool) Fault {
+	var weak x509.InsecureAlgorithmError
+	err := ca.CheckSignature(child.SignatureAlgorithm, child.RawTBSCertificate, child.Signature)
+	switch {
+	case err != nil && !errors.As(err, &weak) && !errors.Is(err, x509.ErrUnsupportedAlgorithm):
+		return FaultSignature
+	case ca.Version >= 3 && (!ca.BasicConstraintsValid || !ca.IsCA) || ca.KeyUsage != 0 && ca.KeyUsage&x509.KeyUsageCertSign == 0:
+		return FaultNotCA
+	case ca.BasicConstraintsValid && ca.MaxPathLen >= 0 && (ca.MaxPathLen > 0 || ca.MaxPathLenZero) && below > ca.MaxPathLen:
+		return FaultDepth
+	case !root && !servers(ca):
+		return FaultUsage
+	}
+	under := func(name string, list []string) bool {
+		return slices.ContainsFunc(list, func(d string) bool {
+			d, name = strings.ToLower(strings.TrimPrefix(d, ".")), strings.ToLower(name)
+			return d == "" || name == d || strings.HasSuffix(name, "."+d)
+		})
+	}
+	for _, n := range leaf.DNSNames {
+		if len(ca.PermittedDNSDomains) > 0 && !under(n, ca.PermittedDNSDomains) || under(n, ca.ExcludedDNSDomains) {
+			return FaultNames
+		}
+	}
+	return ""
 }
 
 func (e *Engine) isRoot(c *x509.Certificate) bool {

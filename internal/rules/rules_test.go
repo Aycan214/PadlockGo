@@ -53,6 +53,7 @@ func chainOf(b *data.Bundle, private []*x509.Certificate, at time.Time, fetched 
 	c.Sent = e.Evaluate(leaf, c.Certs[1:], at, leaf.NotBefore)
 	c.Full = e.Evaluate(leaf, slices.Concat(c.Certs[1:], c.Fetched), at, leaf.NotBefore)
 	c.Missing = e.Missing(leaf, c.Certs[1:])
+	c.Broken, c.Fault = e.Broken(leaf, slices.Concat(c.Certs[1:], c.Fetched))
 	c.Revocation.State, c.CAANames = facts.No, []string{"good.example"}
 	return c
 }
@@ -267,6 +268,12 @@ var examples = map[string]struct{ hit, miss []example }{
 			{"unknown root", high_, func(w *world) {
 				other := testpki.Root("Unknown Root", testpki.P384)
 				w.send(other.Leaf([]string{host}), other)
+			}},
+			{"CA for other names", high_, func(w *world) {
+				ca := root.CA("Limited CA", testpki.P384, func(c *x509.Certificate) {
+					c.PermittedDNSDomains, c.PermittedDNSDomainsCritical = []string{"example.org"}, true
+				})
+				w.send(ca.Leaf([]string{host}), ca)
 			}},
 			{"unknown root not sent", high_, func(w *world) { w.send(testpki.Root("Unknown Root", testpki.P384).Leaf([]string{host})) }},
 		},
@@ -713,6 +720,9 @@ var examples = map[string]struct{ hit, miss []example }{
 		hit: []example{
 			{"one server expired", high_, func(w *world) {
 				w.servers(inter.Leaf([]string{host}), inter.Leaf([]string{host}, testpki.Until(now.Add(-testpki.Day), 90)))
+			}},
+			{"one server with another name", high_, func(w *world) {
+				w.servers(inter.Leaf([]string{host}), inter.Leaf([]string{"other.example"}))
 			}},
 			{"one server not renewed", medium_, func(w *world) {
 				w.servers(inter.Leaf([]string{host}), inter.Leaf([]string{host}, testpki.Until(now.Add(12*testpki.Day), 90)))

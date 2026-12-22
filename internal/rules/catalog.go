@@ -68,8 +68,8 @@ var Catalog = []scanner.Rule{
 		Remediation: "Use the key that the certificate request was made with. If it is lost, create a new key and have the certificate reissued."},
 
 	// Chain & browser trust
-	{ID: "trust.untrusted", Category: scanner.CategoryTrust, Severity: high, Title: "No browser trusts the issuer",
-		Description: "The chain does not end at a CA that Chrome, Firefox, Apple or Microsoft trust.",
+	{ID: "trust.untrusted", Category: scanner.CategoryTrust, Severity: high, Title: "No browser trusts the certificate",
+		Description: "The chain does not end at a CA that Chrome, Firefox, Apple or Microsoft trust, or one of the CAs on the way was not allowed to issue this certificate.",
 		Remediation: "Use a certificate from a public CA. If this is an internal server with its own CA, pass that CA to certgate with --ca-file.",
 		References:  []string{"https://www.ccadb.org/resources"}},
 	{ID: "trust.browser-rejects", Category: scanner.CategoryTrust, Severity: critical, Title: "Some browsers reject the certificate",

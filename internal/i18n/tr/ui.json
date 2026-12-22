@@ -46,7 +46,6 @@
     "%s is off": "%s kapalı",
     "%s is on": "%s açık",
     "%s redirects to %s.": "%s şuraya yönlendiriyor: %s.",
-    "%s sends a certificate that does not work (valid until %s, for %s), other addresses send a good one.": "%s çalışmayan bir sertifika gönderiyor (son geçerlilik: %s, ad: %s); diğer adresler sağlam olanı gönderiyor.",
     "%s sends includeSubDomains.": "%s includeSubDomains gönderiyor.",
     "%s still sends the certificate that expires on %s; another address already has one valid until %s.": "%s hâlâ %s tarihinde bitecek sertifikayı gönderiyor; başka bir adreste %s tarihine kadar geçerli olanı var.",
     "%s: %d host(s)": "%s: %d sunucu adı",
@@ -350,6 +349,16 @@
     "| Critical | High | Medium | Low | Info |": "| Kritik | Yüksek | Orta | Düşük | Bilgi |",
     "| Date | Where | Who sees an error | Why |": "| Tarih | Nerede | Hatayı kim görür | Neden |",
     "| Server | TLS | Certificate | Issuer | Expires in |": "| Sunucu | TLS | Sertifika | Düzenleyen | Kalan süre |",
-    "| Severity | Finding | Where | Rule |": "| Önem | Bulgu | Nerede | Kural |"
+    "| Severity | Finding | Where | Rule |": "| Önem | Bulgu | Nerede | Kural |",
+    "%s is named as the issuer, but the signature was not made with its key.": "Düzenleyen olarak %s yazıyor, ama imza onun anahtarıyla atılmamış.",
+    "%s signed the certificate below it, but is not allowed to act as a CA.": "%s altındaki sertifikayı imzalamış, ama CA olarak davranma yetkisi yok.",
+    "There are more CAs below %s than it allows.": "%s altında, izin verdiğinden fazla CA var.",
+    "%s may only issue certificates for certain names, and this one is not among them.": "%s yalnızca belirli adlar için sertifika düzenleyebilir; bu ad onların arasında değil.",
+    "%s may not issue certificates for servers.": "%s sunucular için sertifika düzenleyemez.",
+    "Install the certificate and the intermediates exactly as the CA delivered them. If that is what the server sends, the CA has to issue the certificate again.": "Sertifikayı ve ara sertifikaları CA'nın verdiği haliyle kurun. Sunucu zaten bunu gönderiyorsa CA'nın sertifikayı yeniden düzenlemesi gerekir.",
+    "%s sends a certificate that does not work (%s), other addresses send a good one.": "%s çalışmayan bir sertifika gönderiyor (%s), diğer adresler iyi olanı gönderiyor.",
+    "expired on %s": "%s tarihinde süresi dolmuş",
+    "valid only from %s": "ancak %s tarihinden itibaren geçerli",
+    "for another name: %s": "başka bir ad için: %s"
   }
 }

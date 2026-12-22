@@ -476,6 +476,9 @@ func (r *run) examine(ctx context.Context, c facts.Chain) rules.Chain {
 			}
 		}
 	}
+	if !out.Full.Known() && !out.Full.Private {
+		out.Broken, out.Fault = r.trust.Broken(leaf, others)
+	}
 	out.CAANames = r.Data.CAAFor(leaf)
 
 	issuer := r.trust.Issuer(leaf, others)

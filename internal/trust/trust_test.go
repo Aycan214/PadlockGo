@@ -125,3 +125,74 @@ func TestSelfSigned(t *testing.T) {
 		t.Error("false alarm")
 	}
 }
+
+// TestBroken covers paths that lead to a known root and are refused all the
+// same: the reason must not be "unknown issuer".
+func TestBroken(t *testing.T) {
+	root := testpki.Root("Root", testpki.P384)
+	e := New(testpki.Bundle(root), nil, data.Events())
+	host := []string{"www.example.com"}
+	limit := func(n int) testpki.Option {
+		return func(c *x509.Certificate) { c.MaxPathLen, c.MaxPathLenZero = n, n == 0 }
+	}
+	names := func(allowed, excluded []string) testpki.Option {
+		return func(c *x509.Certificate) { c.PermittedDNSDomains, c.ExcludedDNSDomains = allowed, excluded }
+	}
+	use := func(u x509.ExtKeyUsage) testpki.Option {
+		return func(c *x509.Certificate) { c.ExtKeyUsage = []x509.ExtKeyUsage{u} }
+	}
+	for _, c := range []struct {
+		name string
+		opts []testpki.Option
+		deep bool // another CA below this one
+		want Fault
+	}{
+		{"nothing wrong", nil, true, ""},
+		{"enough depth", []testpki.Option{limit(1)}, true, ""},
+		{"no depth needed", []testpki.Option{limit(0)}, false, ""},
+		{"too deep", []testpki.Option{limit(0)}, true, FaultDepth},
+		{"allowed name", []testpki.Option{names([]string{"example.com"}, nil)}, false, ""},
+		{"other names only", []testpki.Option{names([]string{"example.org"}, nil)}, false, FaultNames},
+		{"similar name", []testpki.Option{names([]string{"ample.com"}, nil)}, false, FaultNames},
+		{"excluded name", []testpki.Option{names(nil, []string{"example.com"})}, false, FaultNames},
+		{"for servers", []testpki.Option{use(x509.ExtKeyUsageServerAuth)}, false, ""},
+		{"for clients", []testpki.Option{use(x509.ExtKeyUsageClientAuth)}, false, FaultUsage},
+	} {
+		ca := root.CA("CA", testpki.P384, c.opts...)
+		signer, others := ca, certs(ca)
+		if c.deep {
+			signer = ca.CA("CA below", testpki.P384)
+			others = certs(signer, ca)
+		}
+		leaf := signer.Leaf(host).Cert
+		at, why := e.Broken(leaf, others)
+		if why != c.want || (at != nil) != (c.want != "") || at != nil && !at.Equal(ca.Cert) {
+			t.Errorf("%s: %q at %v", c.name, why, at)
+		}
+		if known := e.Evaluate(leaf, others, now, now).Known(); known != (c.want == "") {
+			t.Errorf("%s: known = %v", c.name, known)
+		}
+	}
+
+	ca := root.CA("CA", testpki.P384)
+	leaf := ca.Leaf(host)
+	if at, why := e.Broken(leaf.Leaf(host).Cert, certs(leaf, ca)); why != FaultNotCA || at != leaf.Cert {
+		t.Errorf("signed by a server certificate: %q", why)
+	}
+	twin := testpki.Root("Root", testpki.P384).CA("CA", testpki.P384)
+	twin.Cert.SubjectKeyId = leaf.Cert.AuthorityKeyId
+	if at, why := New(testpki.Bundle(root), nil, nil).Broken(leaf.Cert, []*x509.Certificate{func() *x509.Certificate {
+		c := *twin.Cert
+		c.RawIssuer, c.AuthorityKeyId = root.Cert.RawSubject, root.Cert.SubjectKeyId
+		return &c
+	}()}); why != FaultSignature || at == nil {
+		t.Errorf("another key: %q", why)
+	}
+	stranger := testpki.Root("Stranger", testpki.P384)
+	if _, why := e.Broken(stranger.Leaf(host).Cert, certs(stranger)); why != "" {
+		t.Errorf("an unknown root is %q", why)
+	}
+	if _, why := e.Broken(leaf.Cert, nil); why != "" {
+		t.Errorf("a missing intermediate is %q", why)
+	}
+}

@@ -258,6 +258,15 @@ func (e *eval) lifetime(leaf *x509.Certificate, sub string) {
 	}
 }
 
+// faults say why a path that reaches a root is still refused.
+var faults = map[trust.Fault]string{
+	trust.FaultSignature: i18n.N("%s is named as the issuer, but the signature was not made with its key."),
+	trust.FaultNotCA:     i18n.N("%s signed the certificate below it, but is not allowed to act as a CA."),
+	trust.FaultDepth:     i18n.N("There are more CAs below %s than it allows."),
+	trust.FaultNames:     i18n.N("%s may only issue certificates for certain names, and this one is not among them."),
+	trust.FaultUsage:     i18n.N("%s may not issue certificates for servers."),
+}
+
 // trust judges the path to the roots.
 func (e *eval) trust(c *Chain, sub string, weakSignature bool) {
 	leaf := c.Leaf()
@@ -278,6 +287,9 @@ func (e *eval) trust(c *Chain, sub string, weakSignature bool) {
 		} else {
 			f.BreaksOn, f.Clients = expiredCA.NotAfter, everyone()
 		}
+	case !works && c.Fault != "":
+		f := e.add("trust.untrusted", sub, i18n.Tf(faults[c.Fault], cn(c.Broken)))
+		f.Remediation = i18n.T("Install the certificate and the intermediates exactly as the CA delivered them. If that is what the server sends, the CA has to issue the certificate again.")
 	case !works && c.Missing != nil && (c.Full.Known() || c.Full.Private || c.KnownCA):
 		e.add("trust.incomplete-chain", sub, i18n.Tf("The server sends %d certificate(s); the one of the issuer, %s, is missing.", len(c.Certs), issuerName(c.Missing)))
 	case !works && !weakSignature:

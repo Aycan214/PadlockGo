@@ -51,8 +51,8 @@
       "remediation": "Sertifika isteğinin (CSR) oluşturulduğu anahtarı kullanın. Kaybolduysa yeni bir anahtar üretin ve sertifikayı yeniden düzenletin."
     },
     "trust.untrusted": {
-      "title": "Düzenleyene hiçbir tarayıcı güvenmiyor",
-      "description": "Zincir Chrome, Firefox, Apple veya Microsoft'un güvendiği bir CA'da bitmiyor.",
+      "title": "Sertifikaya hiçbir tarayıcı güvenmiyor",
+      "description": "Zincir Chrome, Firefox, Apple veya Microsoft'un güvendiği bir CA'da bitmiyor ya da yoldaki CA'lardan birinin bu sertifikayı düzenlemeye yetkisi yoktu.",
       "remediation": "Herkese açık bir CA'dan sertifika alın. Bu, kendi CA'sı olan bir iç sunucuysa o CA'yı --ca-file ile certgate'e tanıtın."
     },
     "trust.browser-rejects": {

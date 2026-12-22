@@ -25,6 +25,9 @@ type Chain struct {
 	Sent, Full trust.Result
 	// Missing is the certificate whose issuer was not sent, nil if complete.
 	Missing *x509.Certificate
+	// Broken is the CA at which a path to a known root breaks, and Fault why.
+	Broken *x509.Certificate
+	Fault  trust.Fault
 	// Issuer is the CA certificate above the server's, nil if not found.
 	Issuer *x509.Certificate
 	// KnownCA: the missing issuer is a CA that browsers know.

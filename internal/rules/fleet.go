@@ -22,6 +22,15 @@ func (e *eval) addresses() {
 	usable := func(c *x509.Certificate) bool {
 		return c != nil && e.Now.Before(c.NotAfter) && !e.Now.Before(c.NotBefore) && c.VerifyHostname(e.h.Target.Host) == nil
 	}
+	why := func(c *x509.Certificate) string {
+		switch {
+		case !e.Now.Before(c.NotAfter):
+			return i18n.Tf("expired on %s", day(c.NotAfter))
+		case e.Now.Before(c.NotBefore):
+			return i18n.Tf("valid only from %s", day(c.NotBefore))
+		}
+		return i18n.Tf("for another name: %s", some(c.DNSNames, 2))
+	}
 	var best *x509.Certificate
 	for _, s := range e.h.Servers {
 		if l := s.Chain.Leaf(); usable(l) && (best == nil || l.NotAfter.After(best.NotAfter)) {
@@ -46,7 +55,7 @@ func (e *eval) addresses() {
 			if l.Equal(e.h.Leaf()) {
 				continue // reported as this host's own certificate problem
 			}
-			f := e.add("fleet.inconsistent", addr, i18n.Tf("%s sends a certificate that does not work (valid until %s, for %s), other addresses send a good one.", addr, day(l.NotAfter), some(l.DNSNames, 2)))
+			f := e.add("fleet.inconsistent", addr, i18n.Tf("%s sends a certificate that does not work (%s), other addresses send a good one.", addr, why(l)))
 			f.Severity = high
 			continue
 		}
