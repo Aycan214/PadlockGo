@@ -19,11 +19,12 @@ import (
 )
 
 // Schemes are the protocols a target may name.
-var Schemes = []string{"https", "tls", "smtp", "submission", "lmtp", "imap", "pop3", "sieve", "nntp", "ftp", "ldap", "xmpp", "xmpp-server", "rdp", "postgres", "irc"}
+var Schemes = []string{"https", "tls", "smtp", "submission", "lmtp", "imap", "pop3", "sieve", "nntp", "ftp", "ldap", "xmpp", "xmpp-server", "rdp", "postgres", "irc", "mysql"}
 
-// noMySQL: a check would lock its own address out, together with every
-// application behind the same address.
-var noMySQL = i18n.N("MySQL and MariaDB block an address after 100 connections without a login (max_connect_errors), so PadlockGo does not connect to them; check the certificate file of the server instead: padlockgo server-cert.pem")
+// onRequest: every check adds to a counter that locks this address out in the
+// end, together with every application behind it. So nobody gets there by
+// accident.
+var onRequest = i18n.N("port 3306 belongs to MySQL and MariaDB, which block an address after 100 connections without a login (max_connect_errors); for a check with a few connections write mysql://%s")
 
 // ParseTarget reads what the user typed: example.com, a URL, host:port or
 // smtp://mail.example.com. domain is set when it is a registered domain
@@ -52,8 +53,8 @@ func ParseTarget(raw string) (t facts.Target, domain bool, err error) {
 		switch t.Scheme {
 		case "postgresql":
 			t.Scheme = "postgres"
-		case "mysql", "mariadb":
-			return facts.Target{}, false, fmt.Errorf("%q: %s", raw, i18n.T(noMySQL))
+		case "mariadb":
+			t.Scheme = "mysql"
 		}
 		if n := starttls.Direct[t.Scheme]; n != 0 {
 			t.Scheme, t.Port = "tls", n
@@ -79,8 +80,8 @@ func ParseTarget(raw string) (t facts.Target, domain bool, err error) {
 		if err != nil || n < 1 || n > 65535 {
 			return bad("the port is not a number between 1 and 65535")
 		}
-		if n == 3306 {
-			return facts.Target{}, false, fmt.Errorf("%q: %s", raw, i18n.T(noMySQL))
+		if n == 3306 && t.Scheme != "mysql" {
+			return facts.Target{}, false, fmt.Errorf("%q: %s", raw, i18n.Tf(onRequest, host))
 		}
 		if t.Port = n; n == 80 && t.Scheme == "https" {
 			t.Port = 443 // port 80 is always checked along with it

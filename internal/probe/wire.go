@@ -3,6 +3,7 @@ package probe
 import (
 	"context"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/Aycan214/padlockgo/internal/facts"
@@ -99,7 +100,7 @@ func (s *session) control(ctx context.Context) bool {
 // Unknown.
 func (s *session) offer(ctx context.Context, h tlswire.Hello) (r tlswire.Reply, state facts.State, reason string) {
 	if int(s.conns.Load()) >= s.MaxConns {
-		return r, facts.Unknown, i18n.T("PadlockGo stopped after its limit of connections to one server")
+		return r, facts.Unknown, i18n.T(errSpent.Error())
 	}
 	silent := false
 	for try := range 2 {
@@ -289,6 +290,139 @@ func (s *session) legacy(ctx context.Context) {
 	if len(accepted) > 0 {
 		// The complete list, once: the versions of a server share it.
 		add(accepted[0], strongSuites)
+	}
+}
+
+// learn draws the conclusions from one answer to a hello that offered every
+// suite: a server picks the newest version it knows.
+func (s *session) learn(offered uint16, r tlswire.Reply) {
+	for v := offered; v > r.Version && v >= tlswire.SSL30; v-- {
+		s.setVersion(v, facts.No)
+	}
+	s.setVersion(r.Version, facts.Yes)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if !slices.Contains(s.tls.Suites[r.Version], r.Suite) {
+		s.tls.Suites[r.Version] = append(s.tls.Suites[r.Version], r.Suite)
+	}
+}
+
+// weakKind groups the suites that one finding is about, "" if there is none.
+func weakKind(id uint16) string {
+	c := tlswire.Lookup(id)
+	switch {
+	case c.Broken() && c.Auth == "anon":
+		return "1 anon"
+	case c.Broken() && c.Export:
+		return "2 export"
+	case c.Broken(), c.Enc == "3DES":
+		return "3 " + c.Enc
+	case !c.ForwardSecret():
+		return "4 static"
+	case c.Kx == "DHE":
+		return "5 dhe"
+	}
+	return ""
+}
+
+// kinds are the suites of weakKind, the worst first: many servers follow the
+// order of the client.
+var kinds = func() []uint16 {
+	out := slices.DeleteFunc(append(slices.Clone(weakSuites), strongSuites...), func(id uint16) bool { return weakKind(id) == "" })
+	slices.SortStableFunc(out, func(a, b uint16) int { return strings.Compare(weakKind(a), weakKind(b)) })
+	return out
+}()
+
+// sparse gets the versions and one suite of every weak kind out of a server
+// that must see only a few connections. Its questions offer a lot at a time.
+func (s *session) sparse(ctx context.Context) {
+	t := s.tls
+	t.Partial = true
+	skip := func(what string) {
+		s.gaps = append(s.gaps, facts.Gap{What: what, Minor: true, Reason: i18n.T("MySQL and MariaDB count connections without a login, so PadlockGo opened only a few")})
+	}
+	skip(i18n.T("the complete list of ciphers and groups"))
+	unknown := func(v uint16, reason string) {
+		for ; v >= tlswire.SSL30; v-- {
+			if t.Versions[v] == facts.NotAsked {
+				s.setVersion(v, facts.Unknown)
+				if v != tlswire.SSL30 {
+					s.gap(tlswire.VersionName(v), reason)
+				}
+			}
+		}
+	}
+
+	// One hello with everything weak: a clear no answers it all.
+	rest := kinds
+	weak := func() bool { // reports whether the server took one
+		h := s.hello(tlswire.TLS12)
+		h.Suites = rest
+		r, state, reason := s.offer(ctx, h)
+		switch {
+		case state == facts.Unknown:
+			s.gap(i18n.T("weak ciphers"), reason)
+			rest = nil
+		case state == facts.No:
+			rest = nil
+		case !slices.Contains(rest, r.Suite):
+			s.gap(i18n.T("weak ciphers"), i18n.T("the server picks ciphers that were not offered"))
+			rest = nil
+		default:
+			s.note(r)
+			s.learn(r.Version, r)
+			rest = slices.DeleteFunc(slices.Clone(rest), func(id uint16) bool { return weakKind(id) == weakKind(r.Suite) })
+			return true
+		}
+		return false
+	}
+	weak()
+
+	if t.Versions[tlswire.TLS13] == facts.NotAsked { // the first handshake failed
+		r, state, reason := s.offer(ctx, s.hello(tlswire.TLS13))
+		s.setVersion(tlswire.TLS13, state)
+		if state == facts.Yes {
+			s.learn(tlswire.TLS13, r)
+		} else if state == facts.Unknown {
+			s.gap(tlswire.VersionName(tlswire.TLS13), reason)
+		}
+	}
+
+	// The versions, from the newest down, until the server says no.
+	for v := uint16(tlswire.TLS12); v >= tlswire.SSL30; {
+		if st := t.Versions[v]; st == facts.Yes || st == facts.No {
+			v--
+			continue
+		}
+		if v == tlswire.SSL30 && s.left(databaseAim) <= 0 {
+			break // no build of these servers has it
+		}
+		r, state, reason := s.offer(ctx, s.hello(v))
+		if state == facts.Unknown {
+			unknown(v, reason)
+			break
+		}
+		if state == facts.No {
+			for ; v >= tlswire.SSL30; v-- {
+				s.setVersion(v, facts.No)
+			}
+			break
+		}
+		s.note(r)
+		s.learn(v, r)
+	}
+	for len(rest) > 0 && weak() {
+	}
+
+	if t.Versions[tlswire.TLS13] == facts.Yes && t.PostQuantum != facts.Yes && s.left(databaseAim) > 0 {
+		h := s.hello(tlswire.TLS13)
+		h.Groups = slices.DeleteFunc(slices.Clone(h.Groups), func(id uint16) bool { return !tlswire.LookupGroup(id).PostQuantum })
+		if _, state, _ := s.offer(ctx, h); state != facts.Unknown {
+			t.PostQuantum = state
+		}
+	}
+	if t.Versions[tlswire.TLS13] == facts.Yes && t.PostQuantum != facts.Yes && t.PostQuantum != facts.No {
+		skip(i18n.T("post-quantum key exchange"))
 	}
 }
 

@@ -4,7 +4,10 @@ import (
 	"context"
 	"net/netip"
 	"os"
+	"os/exec"
 	"slices"
+	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -202,5 +205,50 @@ func TestOpenSSL35OneSuiteOneGroup(t *testing.T) {
 	versions(t, e, tlswire.TLS13)
 	if !slices.Equal(e.TLS.Suites[tlswire.TLS13], []uint16{0x1302}) || !slices.Equal(e.TLS.Groups, []uint16{0x11ec}) {
 		t.Errorf("suites %v, groups %x", names(e.TLS.Suites[tlswire.TLS13]), e.TLS.Groups)
+	}
+}
+
+// What a check costs is measured on the servers themselves:
+//
+//	sh test/servers/databases.sh up && PADLOCKGO_DATABASES=1 go test ./internal/probe -run Databases
+func TestDatabasesCountWhatWeSay(t *testing.T) {
+	if os.Getenv("PADLOCKGO_DATABASES") == "" {
+		t.Skip("set PADLOCKGO_DATABASES=1 and run test/servers/databases.sh up")
+	}
+	for name, tc := range map[string]struct {
+		port   int
+		client string
+		most   int
+		want   []uint16
+	}{
+		"mariadb": {6001, "mariadb", databaseAim, []uint16{tlswire.TLS12, tlswire.TLS13}},
+		"mysql84": {6002, "mysql", databaseAim, []uint16{tlswire.TLS12, tlswire.TLS13}},
+		"mysql57": {6003, "mysql", databaseMost, []uint16{tlswire.TLS10, tlswire.TLS11, tlswire.TLS12}},
+	} {
+		counter := func() int {
+			out, err := exec.Command("docker", "exec", "padlockgo-db-"+name, tc.client, "-uroot", "-ppadlockgo", "-N", "-e",
+				"select coalesce(sum(sum_connect_errors), 0) from performance_schema.host_cache").Output()
+			n, bad := strconv.Atoi(strings.TrimSpace(string(out)))
+			if err != nil || bad != nil {
+				t.Fatalf("%s: %q %v", name, out, err)
+			}
+			return n
+		}
+		before := counter()
+		p := New(5*time.Second, "padlockgo-test")
+		p.Lookup = func(context.Context, string) ([]netip.Addr, error) {
+			return []netip.Addr{netip.MustParseAddr("127.0.0.1")}, nil
+		}
+		e := p.Endpoint(context.Background(), mysql(tc.port))
+		if e.Status != facts.StatusOK || len(serious(e)) > 0 {
+			t.Fatalf("%s: %s %q %+v", name, e.Status, e.Reason, e.Gaps)
+		}
+		e.TLS.Versions[tlswire.SSL20] = facts.No // not asked
+		versions(t, e, tc.want...)
+		time.Sleep(500 * time.Millisecond)
+		if got := counter() - before; got != e.Connections || got > tc.most {
+			t.Errorf("%s counted %d connections, reported are %d, the limit is %d", name, got, e.Connections, tc.most)
+		}
+		t.Logf("%s: %d connections", name, e.Connections)
 	}
 }

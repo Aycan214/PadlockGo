@@ -57,8 +57,10 @@ type Prober struct {
 	// before that counts as an answer.
 	patience time.Duration
 
-	mu   sync.Mutex
-	busy map[netip.Addr]chan struct{}
+	mu sync.Mutex
+	// spent counts the connections to databases, see databaseMost.
+	spent map[netip.AddrPort]int
+	busy  map[netip.Addr]chan struct{}
 }
 
 // turn waits until addr is free enough for one more endpoint.
@@ -114,6 +116,40 @@ func slow(ctx context.Context) bool {
 	end, ok := ctx.Deadline()
 	return ok && !errors.Is(ctx.Err(), context.Canceled) && time.Until(end) < 20*time.Millisecond
 }
+
+// databaseMost is how many connections one MySQL or MariaDB server gets in a
+// run, databaseAim how many are the plan. Each one without a login counts
+// towards max_connect_errors (100 by default), after which the server blocks
+// this address for everybody behind it. That is why no option changes this.
+const (
+	databaseMost = 10
+	databaseAim  = 5
+)
+
+var errSpent = errors.New(i18n.N("PadlockGo stopped after its limit of connections to one server"))
+
+// spend counts a connection to a database and says no after the last one.
+func (p *Prober) spend(to netip.AddrPort) error {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.spent == nil {
+		p.spent = map[netip.AddrPort]int{}
+	}
+	if p.spent[to] >= databaseMost {
+		return errSpent
+	}
+	p.spent[to]++
+	return nil
+}
+
+// left is how many connections of a limit remain for the examined address.
+func (s *session) left(limit int) int {
+	s.Prober.mu.Lock()
+	defer s.Prober.mu.Unlock()
+	return limit - s.spent[netip.AddrPortFrom(s.addr, uint16(s.target.Port))]
+}
+
+func (s *session) database() bool { return s.target.Scheme == "mysql" }
 
 // because words err, unless the reason is that the time was up.
 func because(ctx context.Context, err error, words func(error) string) string {
@@ -236,9 +272,13 @@ func (p *Prober) Endpoint(ctx context.Context, t facts.Target) *facts.Endpoint {
 	}
 	wg.Wait()
 
-	wg.Go(func() { s.modern(most) })
-	wg.Go(func() { s.legacy(most) })
-	wg.Wait()
+	if s.database() {
+		s.sparse(most)
+	} else {
+		wg.Go(func() { s.modern(most) })
+		wg.Go(func() { s.legacy(most) })
+		wg.Wait()
+	}
 	if s.late != "" && len(s.tls.Chains) == 0 {
 		s.gap(i18n.T("certificate"), s.late)
 	}
@@ -247,7 +287,7 @@ func (p *Prober) Endpoint(ctx context.Context, t facts.Target) *facts.Endpoint {
 	}
 
 	for i := range others {
-		if others[i].Down && ctx.Err() == nil {
+		if others[i].Down && ctx.Err() == nil && !s.database() {
 			wg.Go(func() { others[i] = s.other(all, others[i].Addr) }) // still no answer?
 		}
 	}
@@ -315,6 +355,9 @@ func verdict(servers []facts.Server) (facts.Status, string) {
 		return facts.StatusUnreachable, last.Err
 	}
 	for _, s := range servers {
+		if s.Away {
+			return facts.StatusFailed, s.Err
+		}
 		if !s.Down {
 			return facts.StatusNoTLS, s.Err
 		}
@@ -357,6 +400,12 @@ func (s *session) dial(ctx context.Context, addr netip.Addr, port int, plain boo
 	case <-ctx.Done():
 		return nil, ctx.Err()
 	}
+	if s.database() {
+		if err := s.spend(netip.AddrPortFrom(addr, uint16(port))); err != nil {
+			<-s.slots
+			return nil, err
+		}
+	}
 	s.conns.Add(1)
 	open := s.Dial
 	if open == nil {
@@ -365,6 +414,9 @@ func (s *session) dial(ctx context.Context, addr netip.Addr, port int, plain boo
 	raw, err := open(ctx, "tcp", net.JoinHostPort(addr.String(), strconv.Itoa(port)))
 	if err != nil {
 		<-s.slots
+		if s.database() {
+			s.conns.Add(-1) // the server has not seen it
+		}
 		return nil, err
 	}
 	c := &conn{Conn: raw, free: func() { <-s.slots }}
@@ -444,7 +496,13 @@ func (s *session) greeted(ctx context.Context, h handshake, srv *facts.Server, w
 	defer h.conn.Close()
 	st := h.conn.ConnectionState()
 	s.tls.Negotiated, s.tls.NegotiatedCS, s.tls.ALPN = st.Version, st.CipherSuite, st.NegotiatedProtocol
-	s.tls.Versions[st.Version] = facts.Yes
+	s.setVersion(st.Version, facts.Yes)
+	if s.database() {
+		s.learn(tlswire.TLS13, tlswire.Reply{Version: st.Version, Suite: st.CipherSuite})
+		if st.Version == tlswire.TLS13 {
+			s.tls.Groups = []uint16{uint16(st.CurveID)}
+		}
+	}
 	s.tls.SCTs, s.tls.Staple = st.SignedCertificateTimestamps, st.OCSPResponse
 	if tlswire.LookupGroup(uint16(st.CurveID)).PostQuantum {
 		s.tls.PostQuantum = facts.Yes
@@ -493,6 +551,7 @@ func (s *session) first(ctx context.Context) (srv facts.Server, web *facts.Web, 
 	var pt plainTextError
 	if errors.As(h.err, &pt) {
 		srv.Err, srv.PlainOnly = because(ctx, pt, error.Error), errors.Is(pt, starttls.ErrNotOffered)
+		srv.Away = errors.As(h.err, new(starttls.Away))
 		return srv, web, false
 	}
 	s.tls.ClientCertRequired = h.clientCert && h.err != nil
@@ -532,6 +591,9 @@ func (s *session) first(ctx context.Context) (srv facts.Server, web *facts.Web, 
 					s.greeted(ctx, again, &srv, web)
 					return srv, web, true
 				}
+			}
+			if s.database() {
+				s.learn(v, r)
 			}
 			hello.Version = r.Version
 			s.base = &hello
@@ -660,6 +722,8 @@ func dialError(err error) string {
 		return i18n.T(timedOut)
 	case errors.Is(err, context.Canceled):
 		return i18n.T("the run was interrupted")
+	case errors.Is(err, errSpent):
+		return i18n.T(errSpent.Error())
 	case isErrno(err, syscall.ENETUNREACH, 10051), isErrno(err, syscall.EHOSTUNREACH, 10065):
 		return i18n.T("there is no route to this address")
 	}

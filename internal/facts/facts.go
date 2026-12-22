@@ -73,6 +73,8 @@ const (
 type Gap struct {
 	What   string // e.g. "TLS 1.0"
 	Reason string
+	// Minor: it was left out on purpose and changes no result.
+	Minor bool
 }
 
 // Endpoint is everything seen at one host and port.
@@ -105,7 +107,9 @@ type Server struct {
 	Silent bool
 	// PlainOnly: it speaks the protocol, but has no STARTTLS.
 	PlainOnly bool
-	Chain     Chain
+	// Away: it speaks the protocol, but not with this address.
+	Away  bool
+	Chain Chain
 }
 
 // TLS is what the server offers.
@@ -116,6 +120,9 @@ type TLS struct {
 	// ones it holds the first pick and the weak suites that are new there.
 	Suites map[uint16][]uint16
 	Groups []uint16 // TLS 1.3
+	// Partial: only a few questions were possible. Suites holds one suite of
+	// every weak kind and what a current client gets, Groups only the latter.
+	Partial bool
 	// Curves12 are the groups seen in TLS 1.2 and older.
 	Curves12     []uint16
 	PostQuantum  State

@@ -115,7 +115,7 @@ func (e *eval) cipher() {
 	}
 	if len(static) > 0 {
 		f := e.add("cipher.static-rsa", "", i18n.Tf("Accepted: %s.", some(append(static, weakStatic...), 6)))
-		if !forward && t.Versions[tlswire.TLS13] == facts.No {
+		if !forward && !t.Partial && t.Versions[tlswire.TLS13] == facts.No {
 			f.Severity = high
 			f.Evidence += " " + i18n.T("There is nothing better on offer, and modern clients such as Go no longer connect this way.")
 		}
@@ -136,11 +136,15 @@ func (e *eval) cipher() {
 	case len(dhe) > 0:
 		e.add("cipher.dhe", "", i18n.Tf("Accepted: %s.", some(dhe, 6)))
 	}
-	if any12 && !aead12 {
+	if any12 && !aead12 && !t.Partial {
 		e.add("cipher.no-aead", "", i18n.Tf("Accepted in TLS 1.2: %s.", some(suiteNames(t.Suites[tlswire.TLS12]), 6)))
 	}
 	if t.Versions[tlswire.TLS13] == facts.Yes && t.PostQuantum == facts.No {
-		e.add("cipher.no-post-quantum", "", i18n.Tf("Groups on offer: %s.", some(groupNames(t.Groups), 6)))
+		text := i18n.Tf("Groups on offer: %s.", some(groupNames(t.Groups), 6))
+		if t.Partial {
+			text = i18n.T("It refuses X25519MLKEM768 and the other hybrid groups.")
+		}
+		e.add("cipher.no-post-quantum", "", text)
 	}
 }
 
@@ -244,7 +248,7 @@ func (e *eval) policy() {
 	if len(other) > 0 {
 		wrong = append(wrong, i18n.Tf("groups that are not in the guideline: %s", some(other, 4)))
 	}
-	if t.Versions[tlswire.TLS13] == facts.Yes && len(t.Groups) > 0 && !slices.Contains(groupNames(t.Groups), "X25519MLKEM768") {
+	if t.Versions[tlswire.TLS13] == facts.Yes && len(t.Groups) > 0 && !slices.Contains(groupNames(t.Groups), "X25519MLKEM768") && (!t.Partial || t.PostQuantum == facts.No) {
 		wrong = append(wrong, i18n.T("X25519MLKEM768 is missing"))
 	}
 	if len(wrong) > 0 {

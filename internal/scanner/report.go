@@ -114,9 +114,11 @@ type Endpoint struct {
 	Status    string   `json:"status"`
 	Addresses []string `json:"addresses,omitempty"`
 	// Protocols maps "TLS 1.2" to yes, no or unknown.
-	Protocols   map[string]string     `json:"protocols,omitempty"`
-	Ciphers     []string              `json:"ciphers,omitempty"`
-	Groups      []string              `json:"groups,omitempty"`
+	Protocols map[string]string `json:"protocols,omitempty"`
+	Ciphers   []string          `json:"ciphers,omitempty"`
+	Groups    []string          `json:"groups,omitempty"`
+	// Partial: there may be more ciphers and groups than these.
+	Partial     bool                  `json:"partial,omitempty"`
 	Certificate *CertInfo             `json:"certificate,omitempty"`
 	Chain       []string              `json:"chain,omitempty"`
 	Trust       map[string]StoreTrust `json:"trust,omitempty"`

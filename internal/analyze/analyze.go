@@ -570,6 +570,15 @@ func (r *run) notes() {
 	if len(r.rep.Coverage.Wildcards) > 0 {
 		add(i18n.Tf("Hosts below %s don't appear in the public logs by name. Pass them with --hosts-file.", strings.Join(first(r.rep.Coverage.Wildcards, 3), ", ")))
 	}
+	most := 0
+	for _, h := range r.hosts {
+		if h.Target.Scheme == "mysql" && (h.Status == facts.StatusOK || h.Status == facts.StatusNoTLS) {
+			most = max(most, h.Connections)
+		}
+	}
+	if most > 0 {
+		add(i18n.Tf("MySQL and MariaDB count connections that end without a login; this run added %d. At max_connect_errors (100 by default, so after about %d such runs) the server blocks the address of this machine, for every program on it, until somebody runs FLUSH HOSTS. A login from this address sets the count back to zero.", most, (100+most-1)/most))
+	}
 	v6, more := 0, 0
 	for _, h := range r.hosts {
 		for _, a := range h.SkippedAddresses {

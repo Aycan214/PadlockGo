@@ -56,6 +56,42 @@ func (c *talk) sieve() error {
 	return errors.New(i18n.T("the server's answer never ends"))
 }
 
+// mysql reads the greeting of a MySQL or MariaDB server and sends the short
+// SSLRequest instead of a login.
+func (c *talk) mysql() error {
+	head, err := c.read(4)
+	if err != nil {
+		return err
+	}
+	b, err := c.read(int(head[0]) | int(head[1])<<8 | int(head[2])<<16)
+	if err != nil {
+		return err
+	}
+	if len(b) > 3 && b[0] == 0xff { // an error: this address is blocked or unknown
+		text := string(b[3:])
+		if text[0] == '#' && len(text) > 6 {
+			text = text[6:] // the SQL state
+		}
+		return Away{text[:min(len(text), 200)]}
+	}
+	// Protocol 10, version, 0, thread (4), scramble (8), 0, capabilities.
+	end := bytes.IndexByte(b, 0)
+	if end < 1 || b[0] != 10 || len(b) < end+16 {
+		return not("MySQL")
+	}
+	const ssl = 0x0800
+	if binary.LittleEndian.Uint16(b[end+14:])&ssl == 0 {
+		return ErrNotOffered
+	}
+	req := make([]byte, 36)
+	req[0], req[3] = 32, 1
+	binary.LittleEndian.PutUint32(req[4:], ssl|0x0200|0x8000|0x80000) // protocol 4.1, current logins
+	binary.LittleEndian.PutUint32(req[8:], 1<<24)                     // largest packet
+	req[12] = 33                                                      // UTF-8
+	_, err = c.conn.Write(req)
+	return err
+}
+
 // irc asks for the capabilities first: some servers say nothing at all to a
 // STARTTLS they don't know. A server without CAP is just asked.
 func (c *talk) irc() error {

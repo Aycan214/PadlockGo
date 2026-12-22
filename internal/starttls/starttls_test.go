@@ -42,7 +42,10 @@ func TestStart(t *testing.T) {
 		features = "<?xml version='1.0'?><stream:stream id='1'><stream:features><starttls xmlns='urn:ietf:params:xml:ns:xmpp-tls'><required/></starttls></stream:features>"
 		starttls = "<starttls xmlns='urn:ietf:params:xml:ns:xmpp-tls'/>"
 		ldap     = "\x30\x1d\x02\x01\x01\x77\x18\x80\x161.3.6.1.4.1.1466.20037"
-		rdp      = "\x03\x00\x00\x13\x0e\xe0\x00\x00\x00\x00\x00\x01\x00\x08\x00\x03\x00\x00\x00"
+		// what MySQL 8.4 sends, shortened
+		hello      = "\x15\x00\x00\x00\x0a8.4\x00\x07\x00\x00\x00abcdefgh\x00\xff\xff\x2d"
+		sslRequest = "\x20\x00\x00\x01\x00\x8a\x08\x00\x00\x00\x00\x01\x21\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00"
+		rdp        = "\x03\x00\x00\x13\x0e\xe0\x00\x00\x00\x00\x00\x01\x00\x08\x00\x03\x00\x00\x00"
 	)
 	stream := func(kind string) string {
 		return "<?xml version='1.0'?><stream:stream to='example.com' xmlns='jabber:" + kind + "' xmlns:stream='http://etherx.jabber.org/streams' version='1.0'>"
@@ -99,6 +102,12 @@ func TestStart(t *testing.T) {
 		"irc refuses":            {"irc", [][2]string{{"CAP LS\r\n", ":x CAP * LS :tls\r\n"}, {"STARTTLS\r\n", ":x 691 * :no key\r\n"}}, ErrNotOffered.Error()},
 		"irc turns us away":      {"irc", [][2]string{{"CAP LS\r\n", "ERROR :Closing Link: throttled\r\n"}}, `the server answered "ERROR :Closing Link: throttled"`},
 		"not irc":                {"irc", [][2]string{{"CAP LS\r\n", "HTTP/1.1 400 Bad Request\r\n"}}, "this does not look like a server for IRC"},
+		"mysql":                  {"mysql", [][2]string{{"", hello}, {sslRequest, ""}}, ""},
+		"mysql without":          {"mysql", [][2]string{{"", strings.Replace(hello, "\xff\xff\x2d", "\xff\xf7\x2d", 1)}}, ErrNotOffered.Error()},
+		"mysql blocks us":        {"mysql", [][2]string{{"", "\x0b\x00\x00\x00\xff\x69\x04#HY000no"}}, `the server turns this address away: "no"`},
+		"mysql, too short":       {"mysql", [][2]string{{"", "\x03\x00\x00\x00\x0a8\x00"}}, "this does not look like a server for MySQL"},
+		"mysql, nothing":         {"mysql", [][2]string{{"", "\x00\x00\x00\x00"}}, "this does not look like a server for MySQL"},
+		"not mysql":              {"mysql", [][2]string{{"", "HTTP/1.1 400"}}, "the server announced an answer that is too long"},
 		"a line without an end":  {"smtp", [][2]string{{"", long}}, "the server sent a line that is too long"},
 		"an answer without end":  {"smtp", [][2]string{{"", strings.Repeat("220-x\r\n", 200)}}, "the server's answer never ends"},
 		"closes the connection":  {"pop3", [][2]string{{"", ""}}, "EOF"},

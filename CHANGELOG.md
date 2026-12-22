@@ -17,6 +17,11 @@ First version. The tool was called certgate while it was being written.
 - Finds the hosts of a domain in the public certificate logs.
 - STARTTLS for mail (SMTP, LMTP, IMAP, POP3, Sieve), NNTP, FTP, LDAP, XMPP, IRC,
   RDP and PostgreSQL.
+- MySQL and MariaDB, only when a target says `mysql://`. These servers count connections
+  without a login and block the address at `max_connect_errors` (100 by default), so
+  such a check plans for 5 connections and never opens more than 10. It reads the
+  certificate, the versions and the kinds of weak ciphers, and lists the rest as not
+  checked. Checking often, from a machine that never logs in, still gets it blocked.
 - Reports in the terminal and as JSON, SARIF, Markdown, JUnit, HTML, GitLab Code
   Quality, GitHub annotations and SVG badge, in English and Turkish.
 - GitHub Action, config file, baseline and ignore entries with an end date.

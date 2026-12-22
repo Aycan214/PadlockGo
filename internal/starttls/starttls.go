@@ -15,7 +15,7 @@ import (
 // Ports are the usual ports per scheme.
 var Ports = map[string]int{
 	"https": 443, "tls": 443, "smtp": 25, "submission": 587, "lmtp": 24, "imap": 143, "pop3": 110, "sieve": 4190, "nntp": 119, "ftp": 21,
-	"ldap": 389, "xmpp": 5222, "xmpp-server": 5269, "rdp": 3389, "postgres": 5432, "irc": 6667,
+	"ldap": 389, "xmpp": 5222, "xmpp-server": 5269, "rdp": 3389, "postgres": 5432, "irc": 6667, "mysql": 3306,
 }
 
 // Direct are the schemes that speak TLS from the first byte, with their ports.
@@ -26,6 +26,11 @@ func Needed(scheme string) bool { return scheme != "https" && scheme != "tls" &&
 
 // ErrNotOffered means that the server speaks the protocol but has no TLS.
 var ErrNotOffered = errors.New(i18n.N("the server does not offer STARTTLS"))
+
+// Away means that the server has no conversation with this address at all.
+type Away struct{ Text string }
+
+func (a Away) Error() string { return i18n.Tf("the server turns this address away: %q", a.Text) }
 
 // maxLine and maxLines bound what an unknown server may send before TLS.
 const (
@@ -112,6 +117,10 @@ func Start(conn net.Conn, scheme, host string) error {
 			return err
 		} else if !strings.HasPrefix(line, "OK") {
 			return ErrNotOffered
+		}
+	case "mysql":
+		if err := c.mysql(); err != nil {
+			return err
 		}
 	case "irc":
 		if err := c.irc(); err != nil {

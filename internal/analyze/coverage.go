@@ -55,7 +55,11 @@ func (r *run) coverage() {
 		}
 		c.Checked++
 		for _, g := range h.Gaps {
-			gap(g.What, "unknown", i18n.T(g.Reason), advice(g.Reason, again), true)
+			fix := advice(g.Reason, again)
+			if g.Minor {
+				fix = i18n.T("Nothing to do: the certificate, the versions and the weak ciphers were checked. The server lists the rest itself: SHOW VARIABLES LIKE '%cipher%'.")
+			}
+			gap(g.What, "unknown", i18n.T(g.Reason), fix, !g.Minor)
 		}
 		for _, ch := range h.Chains {
 			if ch.Leaf() == nil {
@@ -123,6 +127,9 @@ func fixFor(s facts.Status, t facts.Target) string {
 		}
 		return i18n.T("Switch TLS on for this service, or check the port and the protocol.")
 	case facts.StatusFailed:
+		if t.Scheme == "mysql" {
+			return i18n.T("Run PadlockGo on a machine that may log in there. If the address is blocked, FLUSH HOSTS on the server frees it.")
+		}
 		return i18n.T("Check the network connection of this machine and run PadlockGo again.")
 	}
 	return i18n.T("Check that the server runs and that its firewall lets this machine in. If it is meant to be internal, run PadlockGo inside that network.")
@@ -136,6 +143,9 @@ func (r *run) endpoint(h *rules.Host) scanner.Endpoint {
 	if t := h.TLS; t != nil && h.File == "" {
 		e.Protocols = map[string]string{}
 		for _, v := range []uint16{tlswire.SSL20, tlswire.SSL30, tlswire.TLS10, tlswire.TLS11, tlswire.TLS12, tlswire.TLS13} {
+			if t.Partial && t.Versions[v] == facts.NotAsked {
+				continue
+			}
 			e.Protocols[tlswire.VersionName(v)] = fmtState(t.Versions[v])
 		}
 		for _, v := range []uint16{tlswire.TLS13, tlswire.TLS12, tlswire.TLS11, tlswire.TLS10, tlswire.SSL30} {
@@ -145,6 +155,7 @@ func (r *run) endpoint(h *rules.Host) scanner.Endpoint {
 				}
 			}
 		}
+		e.Partial = t.Partial
 		for _, g := range t.Groups {
 			e.Groups = append(e.Groups, tlswire.LookupGroup(g).Name)
 		}

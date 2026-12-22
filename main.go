@@ -597,7 +597,8 @@ Usage:
   padlockgo                               interactive mode (also: double-click padlockgo.exe)
   padlockgo example.com                   find the hosts of a domain and check them
   padlockgo www.example.com               check one host
-  padlockgo smtp://mail.example.com       STARTTLS: smtp, imap, pop3, ftp, ldap, xmpp, rdp, postgres, ...
+  padlockgo smtp://mail.example.com       STARTTLS: smtp, imap, pop3, ftp, ldap, xmpp, irc, rdp, postgres, ...
+  padlockgo mysql://db.example.com        Few connections: the server counts them and may block you
   padlockgo fullchain.pem --key key.pem   check a certificate before you install it
   padlockgo example.com --fail-on high    CI gate: exit 1 on high/critical findings
   padlockgo example.com --at 2027-03-15   what would break by that day?

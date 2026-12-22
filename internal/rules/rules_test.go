@@ -591,6 +591,10 @@ var examples = map[string]struct{ hit, miss []example }{
 	"cipher.static-rsa": {
 		hit: []example{
 			{"besides better ones", low_, func(w *world) { w.h.TLS.Suites[tlswire.TLS12] = []uint16{gcm, rsaGCM} }},
+			{"the others are not known", low_, func(w *world) {
+				w.h.TLS.Suites = map[uint16][]uint16{tlswire.TLS12: {rsaGCM}}
+				w.h.TLS.Versions[tlswire.TLS13], w.h.TLS.Partial = facts.No, true
+			}},
 			{"nothing else", high_, func(w *world) {
 				w.h.TLS.Suites = map[uint16][]uint16{tlswire.TLS12: {rsaGCM}}
 				w.h.TLS.Versions[tlswire.TLS13] = facts.No
@@ -621,8 +625,9 @@ var examples = map[string]struct{ hit, miss []example }{
 		miss: []example{{"weak-dh says it", 0, func(w *world) { w.h.TLS.Suites[tlswire.TLS12] = []uint16{gcm, dheGCM}; w.h.TLS.DHBits = 1024 }}},
 	},
 	"cipher.no-aead": {
-		hit:  []example{{"only CBC", medium_, func(w *world) { w.h.TLS.Suites[tlswire.TLS12] = []uint16{cbc} }}},
-		miss: []example{{"one GCM", 0, func(w *world) { w.h.TLS.Suites[tlswire.TLS12] = []uint16{cbc, gcm} }}, {"no TLS 1.2", 0, func(w *world) { delete(w.h.TLS.Suites, tlswire.TLS12) }}},
+		hit: []example{{"only CBC", medium_, func(w *world) { w.h.TLS.Suites[tlswire.TLS12] = []uint16{cbc} }}},
+		miss: []example{{"one GCM", 0, func(w *world) { w.h.TLS.Suites[tlswire.TLS12] = []uint16{cbc, gcm} }}, {"no TLS 1.2", 0, func(w *world) { delete(w.h.TLS.Suites, tlswire.TLS12) }},
+			{"the others are not known", 0, func(w *world) { w.h.TLS.Suites[tlswire.TLS12], w.h.TLS.Partial = []uint16{cbc}, true }}},
 	},
 	"cipher.no-post-quantum": {
 		hit: []example{{"X25519 only", low_, func(w *world) { w.h.TLS.PostQuantum, w.h.TLS.Groups = facts.No, []uint16{0x001D} }}},
@@ -639,6 +644,10 @@ var examples = map[string]struct{ hit, miss []example }{
 		miss: []example{
 			{"not asked for", 0, func(w *world) { w.h.TLS.Suites[tlswire.TLS12] = []uint16{gcm, cbc} }},
 			{"intermediate", 0, func(w *world) { w.Policy = "intermediate" }},
+			{"groups are not known", 0, func(w *world) {
+				w.Policy = "intermediate"
+				w.h.TLS.Groups, w.h.TLS.PostQuantum, w.h.TLS.Partial = []uint16{0x001D}, facts.Unknown, true
+			}},
 		},
 	},
 	"https.missing": {

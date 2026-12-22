@@ -391,7 +391,6 @@
     "HTML report written to %s": "HTML raporu yazıldı: %s",
     "Hosts below %s are not in the logs by name; add them by hand.": "%s altındaki sunucular kayıtlarda adıyla geçmiyor; onları elle ekleyin.",
     "Interrupted: the results above are partial.": "Yarıda kesildi: yukarıdaki sonuçlar eksik.",
-    "MySQL and MariaDB block an address after 100 connections without a login (max_connect_errors), so PadlockGo does not connect to them; check the certificate file of the server instead: padlockgo server-cert.pem": "MySQL ve MariaDB, giriş yapılmayan 100 bağlantıdan sonra adresi engeller (max_connect_errors); bu yüzden PadlockGo onlara bağlanmaz. Onun yerine sunucunun sertifika dosyasını kontrol edin: padlockgo server-cert.pem",
     "Note: the ignore entry for %s in %s matched nothing; if the problem is fixed, remove it": "Not: %s için yazılan ignore girdisi (%s) hiçbir bulguyla eşleşmedi; sorun çözüldüyse girdiyi silin",
     "Report written to %s": "Rapor yazıldı: %s",
     "Warning: the ignore entry for %s in %s expired on %s, so its findings are reported again": "Uyarı: %s için yazılan ignore girdisinin (%s) süresi %s tarihinde doldu; bulguları yeniden bildiriliyor",
@@ -414,6 +413,16 @@
     "These ciphers are weak in themselves and reported for that; taking them off the list fixes this as well.": "Bu şifreler zaten zayıf olduğu için ayrıca bildirildi; onları listeden çıkarmak bunu da düzeltir.",
     "Checked %d of %d, waiting for %s (%d s)": "Kontrol edildi, %d / %d; beklenen: %s (%d sn)",
     "Give the server more time with --host-timeout (now %d s), or run PadlockGo closer to it.": "--host-timeout ile sunucuya daha çok süre tanıyın (şu an %d sn) ya da PadlockGo'yu sunucuya daha yakın bir yerden çalıştırın.",
-    "--host-timeout must be between --timeout (%s) and 1h, got %s": "--host-timeout, --timeout (%s) ile 1h arasında olmalı; verilen: %s"
+    "--host-timeout must be between --timeout (%s) and 1h, got %s": "--host-timeout, --timeout (%s) ile 1h arasında olmalı; verilen: %s",
+    "port 3306 belongs to MySQL and MariaDB, which block an address after 100 connections without a login (max_connect_errors); for a check with a few connections write mysql://%s": "3306, MySQL ve MariaDB'nin portudur; bunlar girişsiz 100 bağlantıdan sonra adresi engeller (max_connect_errors). Az bağlantıyla kontrol için şunu yazın: mysql://%s",
+    "the server turns this address away: %q": "sunucu bu adresi geri çeviriyor: %q",
+    "the complete list of ciphers and groups": "şifrelerin ve grupların tam listesi",
+    "MySQL and MariaDB count connections without a login, so PadlockGo opened only a few": "MySQL ve MariaDB girişsiz bağlantıları sayar, bu yüzden PadlockGo yalnızca birkaç bağlantı açtı",
+    "weak ciphers": "zayıf şifreler",
+    "It refuses X25519MLKEM768 and the other hybrid groups.": "X25519MLKEM768 ve diğer karma grupları kabul etmiyor.",
+    "Nothing to do: the certificate, the versions and the weak ciphers were checked. The server lists the rest itself: SHOW VARIABLES LIKE '%cipher%'.": "Yapılacak bir şey yok: sertifika, sürümler ve zayıf şifreler kontrol edildi. Gerisini sunucunun kendisi listeler: SHOW VARIABLES LIKE '%cipher%'.",
+    "Run PadlockGo on a machine that may log in there. If the address is blocked, FLUSH HOSTS on the server frees it.": "PadlockGo'yu oraya giriş yapabilen bir makinede çalıştırın. Adres engellendiyse sunucuda FLUSH HOSTS engeli kaldırır.",
+    "MySQL and MariaDB count connections that end without a login; this run added %d. At max_connect_errors (100 by default, so after about %d such runs) the server blocks the address of this machine, for every program on it, until somebody runs FLUSH HOSTS. A login from this address sets the count back to zero.": "MySQL ve MariaDB, giriş yapılmadan biten bağlantıları sayar; bu çalıştırma %d ekledi. Sayı max_connect_errors değerine ulaşınca (varsayılan 100, yani böyle yaklaşık %d çalıştırmadan sonra) sunucu bu makinenin adresini, üzerindeki bütün programlar için, biri FLUSH HOSTS çalıştırana kadar engeller. Bu adresten yapılan bir giriş sayacı sıfırlar.",
+    "post-quantum key exchange": "kuantum sonrası anahtar değişimi"
   }
 }

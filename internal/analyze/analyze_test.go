@@ -352,6 +352,38 @@ func TestTimeoutIsNotMissingHTTPS(t *testing.T) {
 	}
 }
 
+// A database is only checked on request, and the report says what that costs.
+func TestDatabaseSaysWhatItCosts(t *testing.T) {
+	n := newInternet(t)
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer l.Close()
+	go func() {
+		for {
+			c, err := l.Accept()
+			if err != nil {
+				return
+			}
+			io.WriteString(c, "\x33\x00\x00\x00\x0a8.4.0\x00\x07\x00\x00\x00abcdefgh\x00\xff\xf7\x2d"+strings.Repeat("\x00", 28))
+			c.Close()
+		}
+	}()
+	n.names["db.example.com"], n.port = "127.0.0.1", l.Addr().(*net.TCPAddr).Port
+	o := n.options("db.example.com")
+	o.Targets[0].Scheme = "mysql"
+	rep := scan(t, o)
+	if !slices.Contains(ids(rep), "protocol.no-starttls") || !slices.ContainsFunc(rep.Notes, func(s string) bool {
+		return strings.Contains(s, "max_connect_errors") && strings.Contains(s, "about 100 such runs")
+	}) {
+		t.Errorf("%v %q", ids(rep), rep.Notes)
+	}
+	if rep := scan(t, n.options("db.example.com")); slices.ContainsFunc(rep.Notes, func(s string) bool { return strings.Contains(s, "max_connect_errors") }) {
+		t.Errorf("%q", rep.Notes)
+	}
+}
+
 // What a slow server left open is a gap with a way out, never a good result.
 func TestSlowServerIsIncomplete(t *testing.T) {
 	n := newInternet(t)
@@ -539,6 +571,8 @@ func TestParseTarget(t *testing.T) {
 		"rdp://office.example.com:3390":   "rdp://office.example.com:3390",
 		"xmpp-server://chat.example.com":  "xmpp-server://chat.example.com:5269",
 		"irc://irc.example.com":           "irc://irc.example.com:6667",
+		"mysql://db.example.com":          "mysql://db.example.com:3306",
+		"mariadb://db.example.com:3307":   "mysql://db.example.com:3307",
 		"ircs://irc.example.com":          "tls://irc.example.com:6697",
 		"imaps://mail.example.com":        "tls://mail.example.com:993",
 		"ldaps://dc.example.com:3269":     "tls://dc.example.com:3269",
@@ -562,7 +596,7 @@ func TestParseTarget(t *testing.T) {
 			t.Errorf("%q: %s, %v; want %s", in, s, err, want)
 		}
 	}
-	for _, in := range []string{"", "  ", "*.example.com", "exa mple.com", "gopher://example.com", "mysql://db.example.com", "db.example.com:3306", "example.com:99999", "example.com:x", "https://", "a@b.com", "--fail"} {
+	for _, in := range []string{"", "  ", "*.example.com", "exa mple.com", "gopher://example.com", "db.example.com:3306", "https://db.example.com:3306", "tls://db.example.com:3306", "example.com:99999", "example.com:x", "https://", "a@b.com", "--fail"} {
 		if got, _, err := ParseTarget(in); err == nil {
 			t.Errorf("%q was accepted as %s", in, got.URL())
 		}
