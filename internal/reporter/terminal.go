@@ -161,7 +161,14 @@ func renderServers(w io.Writer, st theme.Styles, rep *scanner.Report, boxW int) 
 		nameW, verW = max(nameW, lipgloss.Width(s.Name)), max(verW, lipgloss.Width(s.Versions))
 		keyW, expW = max(keyW, lipgloss.Width(s.Key)), max(expW, lipgloss.Width(s.Expires))
 	}
-	nameW = min(nameW, max(16, boxW-verW-keyW-expW-32))
+	// The name comes first: the issuer gets what is left, and if even that is
+	// not enough, the key type is dropped as well.
+	room := boxW - verW - keyW - expW - 13
+	if room < nameW {
+		room, keyW = room+keyW, 0
+	}
+	nameW = min(nameW, max(16, room))
+	issuerW := min(24, room-nameW)
 	section(w, st, i18n.T("Servers"))
 	for i, s := range servers {
 		if i == most {
@@ -176,8 +183,12 @@ func renderServers(w io.Writer, st theme.Styles, rep *scanner.Report, boxW int) 
 		if verW > 0 {
 			tls = fmt.Sprintf("%-*s  ", verW, s.Versions)
 		}
+		issuer := ""
+		if issuerW >= 8 {
+			issuer = Truncate(s.Issuer, issuerW)
+		}
 		fmt.Fprintf(w, "   %s %s  %s%s  %s  %s\n", mark, st.Text.Render(fmt.Sprintf("%-*s", nameW, Truncate(s.Name, nameW))), st.Muted.Render(tls),
-			st.Muted.Render(fmt.Sprintf("%-*s", keyW, s.Key)), st.Text.Render(fmt.Sprintf("%*s", expW, s.Expires)), st.Muted.Render(Truncate(s.Issuer, 24)))
+			st.Muted.Render(fmt.Sprintf("%-*s", keyW, Truncate(s.Key, keyW))), st.Text.Render(fmt.Sprintf("%*s", expW, s.Expires)), st.Muted.Render(issuer))
 	}
 	fmt.Fprintln(w)
 }

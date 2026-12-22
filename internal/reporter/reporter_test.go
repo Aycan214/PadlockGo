@@ -270,6 +270,27 @@ func TestServerWithoutTLSIsListed(t *testing.T) {
 	}
 }
 
+// On a narrow terminal the issuer gives way, not the name of the server.
+func TestServerNamesStayWhole(t *testing.T) {
+	r := sample()
+	r.Endpoints = []scanner.Endpoint{{URL: "https://a-rather-long-name.example.com:443", Protocols: map[string]string{"SSL 3.0": "yes", "TLS 1.0": "yes", "TLS 1.2": "yes", "TLS 1.3": "yes"},
+		Certificate: &scanner.CertInfo{Key: "ECDSA P-256", Issuer: "CN=GlobalSign RSA OV SSL CA 2018,O=GlobalSign", DaysLeft: 41}}}
+	for _, width := range []int{80, 120} {
+		var term bytes.Buffer
+		RenderTerminal(&term, theme.New(lipgloss.NewRenderer(&term)), r, noGates, TerminalOptions{Width: width})
+		_, list, _ := strings.Cut(term.String(), "Servers\n")
+		list, _, _ = strings.Cut(list, "\n\n")
+		if !strings.Contains(list, "a-rather-long-name.example.com ") {
+			t.Errorf("%d columns:\n%s", width, list)
+		}
+		for l := range strings.Lines(list) {
+			if n := lipgloss.Width(strings.TrimRight(l, " \n")); n > width {
+				t.Errorf("%d columns wide: %s", n, l)
+			}
+		}
+	}
+}
+
 func TestVersionList(t *testing.T) {
 	for want, in := range map[string]map[string]string{
 		"SSL 2.0, 3.0, TLS 1.0, 1.2?": {"SSL 2.0": "yes", "SSL 3.0": "yes", "TLS 1.0": "yes", "TLS 1.1": "no", "TLS 1.2": "unknown"},
