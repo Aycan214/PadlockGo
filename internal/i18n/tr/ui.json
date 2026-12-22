@@ -179,6 +179,7 @@
     "The redirects stay on HTTP and end at %s.": "Yönlendirmeler HTTP'de kalıyor ve şurada bitiyor: %s.",
     "The root stores and CT logs are %d days old. Run certgate update for current ones.": "Kök listeleri ve CT kayıt listesi %d günlük. Güncelleri için certgate update çalıştırın.",
     "The server chose DEFLATE compression.": "Sunucu DEFLATE sıkıştırmasını seçti.",
+    "The server answered an SSL 2.0 greeting with its ciphers.": "Sunucu SSL 2.0 selamlamasına şifre listesiyle yanıt verdi.",
     "The server completed the first step of an SSL 3.0 handshake.": "Sunucu, SSL 3.0 el sıkışmasının ilk adımını tamamladı.",
     "The server sends %d certificate(s); the one of the issuer, %s, is missing.": "Sunucu %d sertifika gönderiyor; düzenleyenin sertifikası (%s) eksik.",
     "The server sends %q: %s.": "Sunucunun gönderdiği: %q; %s.",

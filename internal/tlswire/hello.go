@@ -38,6 +38,9 @@ var signatureAlgorithms = []uint16{
 
 // Marshal builds the TLS record that holds the ClientHello.
 func (h Hello) Marshal() []byte {
+	if h.Version == SSL20 {
+		return helloSSL2()
+	}
 	legacy := min(h.Version, TLS12)
 	body := be16(nil, legacy)
 	var random [32]byte

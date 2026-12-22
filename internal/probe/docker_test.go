@@ -2,6 +2,7 @@ package probe
 
 import (
 	"context"
+	"net/netip"
 	"os"
 	"slices"
 	"testing"
@@ -16,13 +17,21 @@ import (
 //	sh test/servers/servers.sh up && CERTGATE_DOCKER=1 go test ./internal/probe
 func dockerEndpoint(t *testing.T, port int) *facts.Endpoint {
 	t.Helper()
+	return dockerHost(t, "127.0.0.1", port)
+}
+
+func dockerHost(t *testing.T, host string, port int) *facts.Endpoint {
+	t.Helper()
 	if os.Getenv("CERTGATE_DOCKER") == "" {
 		t.Skip("set CERTGATE_DOCKER=1 and run test/servers/servers.sh up")
 	}
 	t.Parallel()
 	p := New(5*time.Second, "certgate-test")
 	p.PlainPort = 1 // nothing there
-	e := p.Endpoint(context.Background(), facts.Target{Scheme: "tls", Host: "127.0.0.1", Port: port, Origin: facts.Given})
+	p.Lookup = func(context.Context, string) ([]netip.Addr, error) {
+		return []netip.Addr{netip.MustParseAddr("127.0.0.1")}, nil
+	}
+	e := p.Endpoint(context.Background(), facts.Target{Scheme: "tls", Host: host, Port: port, Origin: facts.Given})
 	if e.Status != facts.StatusOK {
 		t.Fatalf("port %d: %s: %s", port, e.Status, e.Reason)
 	}
@@ -35,7 +44,7 @@ func dockerEndpoint(t *testing.T, port int) *facts.Endpoint {
 
 func versions(t *testing.T, e *facts.Endpoint, want ...uint16) {
 	t.Helper()
-	for _, v := range []uint16{tlswire.SSL30, tlswire.TLS10, tlswire.TLS11, tlswire.TLS12, tlswire.TLS13} {
+	for _, v := range []uint16{tlswire.SSL20, tlswire.SSL30, tlswire.TLS10, tlswire.TLS11, tlswire.TLS12, tlswire.TLS13} {
 		state := facts.No
 		if slices.Contains(want, v) {
 			state = facts.Yes
@@ -88,6 +97,24 @@ func TestOpenSSL102SSL3Only(t *testing.T) {
 	versions(t, e, tlswire.SSL30)
 	if e.Leaf() == nil || e.Leaf().Subject.CommonName != "old.test" {
 		t.Errorf("the certificate of an SSL 3.0 server was not read: %+v", e.TLS.Chains)
+	}
+}
+
+func TestOpenSSL102SSL2(t *testing.T) {
+	e := dockerEndpoint(t, 4007)
+	versions(t, e, tlswire.SSL20)
+	if e.Leaf() == nil || e.Leaf().Subject.CommonName != "old.test" {
+		t.Errorf("the certificate was not read: %+v", e.TLS.Chains)
+	}
+}
+
+// SSL 3.0 has no room for the host name: the server answers with the
+// certificate of its first site, which says nothing about this one.
+func TestOpenSSL102OtherSiteWithoutName(t *testing.T) {
+	e := dockerHost(t, "old.test", 4008)
+	versions(t, e, tlswire.SSL30, tlswire.TLS10, tlswire.TLS11, tlswire.TLS12)
+	if len(e.TLS.Chains) != 1 || e.Leaf().Subject.CommonName != "old.test" {
+		t.Errorf("%d chains, %s", len(e.TLS.Chains), e.Leaf().Subject)
 	}
 }
 

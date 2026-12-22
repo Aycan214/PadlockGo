@@ -1,6 +1,7 @@
 package tlswire
 
 import (
+	"bytes"
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
@@ -204,6 +205,41 @@ func TestOutcomes(t *testing.T) {
 	if r := answer(t, []byte{21, 3, 1, 0, 2, 1, 112, 21, 3, 1, 0, 2, 2, 70}, 0); r.Outcome != Refused || r.Alert != 70 || !r.NameWarning {
 		t.Errorf("name warning: %+v", r)
 	}
+}
+
+func TestSSL2Answers(t *testing.T) {
+	hello := func(version, ciphers byte) []byte {
+		msg := []byte{4, 0, 1, 0, version, 0, 4, 0, ciphers, 0, 2, 'c', 'e', 'r', 't'}
+		msg = append(msg, make([]byte, int(ciphers)+2)...)
+		return append([]byte{0x80, byte(len(msg))}, msg...)
+	}
+	for _, x := range []struct {
+		name string
+		b    []byte
+		want Outcome
+	}{
+		{"accepted", hello(2, 6), Accepted},
+		{"no ciphers", hello(2, 0), Refused},
+		{"another version", hello(3, 6), Refused},
+		{"cut off", hello(2, 6)[:12], Refused},
+		{"TLS alert", []byte{21, 3, 1, 0, 2, 2, 70}, Refused},
+		{"plain HTTP", []byte("HTTP/1.1 400 Bad Request\r\n\r\n"), Refused},
+		{"closed", nil, Dropped},
+	} {
+		r, err := readSSL2(bytes.NewReader(x.b))
+		if err != nil || r.Outcome != x.want {
+			t.Errorf("%s: %+v %v", x.name, r, err)
+		}
+		if x.want == Accepted && (r.Version != SSL20 || len(r.Certificates) != 1 || string(r.Certificates[0]) != "cert") {
+			t.Errorf("%s: %+v", x.name, r)
+		}
+	}
+}
+
+func FuzzReadSSL2(f *testing.F) {
+	f.Add([]byte{0x80, 19, 4, 0, 1, 0, 2, 0, 0, 0, 6, 0, 2, 1, 2, 3, 4, 5, 6, 7, 8})
+	f.Add([]byte{0, 3, 1, 4, 0, 1, 0, 2})
+	f.Fuzz(func(_ *testing.T, b []byte) { readSSL2(bytes.NewReader(b)) })
 }
 
 func FuzzRead(f *testing.F) {

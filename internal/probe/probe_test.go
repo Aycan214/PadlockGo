@@ -176,6 +176,9 @@ func helloVersion(c net.Conn) (uint16, []byte) {
 	if _, err := io.ReadFull(c, head); err != nil {
 		return 0, nil
 	}
+	if head[0]&0x80 != 0 {
+		return tlswire.SSL20, head
+	}
 	body := make([]byte, int(head[3])<<8|int(head[4]))
 	if _, err := io.ReadFull(c, body); err != nil {
 		return 0, nil

@@ -83,6 +83,9 @@ func Ask(conn net.Conn, hello Hello, deadline time.Time) (Reply, error) {
 		}
 		return Reply{}, err
 	}
+	if hello.Version == SSL20 {
+		return readSSL2(conn)
+	}
 	return read(conn, hello.Version)
 }
 

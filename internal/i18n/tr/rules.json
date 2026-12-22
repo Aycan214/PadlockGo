@@ -135,6 +135,11 @@
       "description": "15 Mart 2027'den itibaren düzenlenen sertifikalar en çok 100 gün, 15 Mart 2029'dan itibaren yalnızca 47 gün geçerli olabilir. O zaman elle yenilemek artık yürümez.",
       "remediation": "Sıradaki yenileme gelmeden yenilemeyi ACME ile otomatikleştirin."
     },
+    "protocol.sslv2": {
+      "title": "SSL 2.0 hâlâ kabul ediliyor",
+      "description": "1990'lardan beri kırık. SSL 2.0 kabul eden tek bir sunucu bile, aynı RSA anahtarını kullanan bütün diğer sunucuların TLS bağlantılarını çözmeye yeter (DROWN).",
+      "remediation": "SSL 2.0'ı kapatın ve TLS kütüphanesini güncelleyin; güncel kütüphanelerin hiçbirinde artık yok. Ardından yeni bir anahtarla yeni sertifika alın."
+    },
     "protocol.sslv3": {
       "title": "SSL 3.0 hâlâ kabul ediliyor",
       "description": "Şifrelemesi kırılabilir (POODLE) ve ağdaki bir saldırgan eski istemcileri bu sürüme düşürebilir.",

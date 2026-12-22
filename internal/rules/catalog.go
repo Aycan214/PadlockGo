@@ -140,6 +140,10 @@ var Catalog = []scanner.Rule{
 		References:  []string{brDoc + "#632-certificate-operational-periods-and-key-pair-usage-periods"}},
 
 	// Protocol versions
+	{ID: "protocol.sslv2", Category: scanner.CategoryProtocol, Severity: high, Title: "SSL 2.0 is still accepted",
+		Description: "It has been broken since the 1990s. Even one server with SSL 2.0 lets an attacker decrypt TLS connections of every other server that uses the same RSA key (DROWN).",
+		Remediation: "Switch SSL 2.0 off and update the TLS library: no current one still contains it. Then issue a new certificate with a new key.",
+		References:  []string{"https://drownattack.com/", "https://www.rfc-editor.org/rfc/rfc6176"}},
 	{ID: "protocol.sslv3", Category: scanner.CategoryProtocol, Severity: high, Title: "SSL 3.0 is still accepted",
 		Description: "Its encryption can be broken (POODLE), and an attacker in the network can push old clients down to it.",
 		Remediation: "Switch SSL 3.0 off and allow only TLS 1.2 and 1.3.",

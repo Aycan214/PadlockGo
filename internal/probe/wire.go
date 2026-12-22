@@ -250,6 +250,11 @@ func (s *session) legacy(ctx context.Context) {
 	for _, v := range accepted {
 		add(v, weakSuites)
 	}
+	_, state, reason := s.offer(ctx, tlswire.Hello{Version: tlswire.SSL20})
+	s.setVersion(tlswire.SSL20, state)
+	if state == facts.Unknown {
+		s.gap(tlswire.VersionName(tlswire.SSL20), reason)
+	}
 	if len(accepted) > 0 {
 		// The complete list, once: the versions of a server share it.
 		add(accepted[0], strongSuites)
@@ -281,7 +286,12 @@ func (s *session) enumerate(ctx context.Context, version uint16, found, rest []u
 
 // note keeps what a TLS 1.2 (or older) answer shows besides the suite.
 func (s *session) note(r tlswire.Reply) {
-	if len(r.Certificates) > 0 {
+	s.mu.Lock()
+	known := len(s.tls.Chains) > 0
+	s.mu.Unlock()
+	// SSL 3.0 can't carry the host name, so a server with several sites
+	// answers with the certificate of another one.
+	if len(r.Certificates) > 0 && !(known && r.Version == tlswire.SSL30) {
 		s.addChain(facts.ParseChain(r.Certificates))
 	}
 	s.mu.Lock()

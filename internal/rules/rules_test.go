@@ -486,6 +486,10 @@ var examples = map[string]struct{ hit, miss []example }{
 		hit:  []example{{"199 days", info_, func(w *world) { w.leaf(testpki.Valid(now.Add(-testpki.Day), 199)) }}},
 		miss: []example{{"90 days", 0, func(w *world) { w.leaf(testpki.Valid(now.Add(-testpki.Day), 90)) }}},
 	},
+	"protocol.sslv2": {
+		hit:  []example{{"on", high_, func(w *world) { w.h.TLS.Versions[tlswire.SSL20] = facts.Yes }}},
+		miss: []example{{"unclear", 0, func(w *world) { w.h.TLS.Versions[tlswire.SSL20] = facts.Unknown }}},
+	},
 	"protocol.sslv3": {
 		hit:  []example{{"on", high_, func(w *world) { w.h.TLS.Versions[tlswire.SSL30] = facts.Yes }}},
 		miss: []example{{"unclear", 0, func(w *world) { w.h.TLS.Versions[tlswire.SSL30] = facts.Unknown }}},

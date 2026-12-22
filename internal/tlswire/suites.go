@@ -249,6 +249,8 @@ func LookupGroup(id uint16) Group {
 // VersionName is "TLS 1.2" for 0x0303.
 func VersionName(v uint16) string {
 	switch v {
+	case SSL20:
+		return "SSL 2.0"
 	case SSL30:
 		return "SSL 3.0"
 	case TLS10:

@@ -435,14 +435,16 @@ func (s *session) first(ctx context.Context) (srv facts.Server, web *facts.Web, 
 	// crypto/tls failed. Ask without cryptography: the server may only speak
 	// SSL 3.0, or have a key that is too small.
 	var last tlswire.Reply
-	for _, v := range []uint16{tlswire.TLS12, tlswire.TLS13, tlswire.TLS10, tlswire.TLS11, tlswire.SSL30} {
+	for _, v := range []uint16{tlswire.TLS12, tlswire.TLS13, tlswire.TLS10, tlswire.TLS11, tlswire.SSL30, tlswire.SSL20} {
 		hello := s.hello(v)
 		r, err := s.ask(ctx, hello)
 		if err != nil {
 			srv.Err = dialError(err)
 			continue
 		}
-		last = r
+		if v != tlswire.SSL20 { // its "no" says less than the ones before
+			last = r
+		}
 		if r.Outcome == tlswire.Accepted {
 			hello.Version = r.Version
 			s.base = &hello
@@ -460,6 +462,9 @@ func (s *session) first(ctx context.Context) (srv facts.Server, web *facts.Web, 
 				web.Secure = []facts.Hop{{URL: "https://" + s.hostPort("https", s.target.Port) + "/", Err: tlsError(h.err)}}
 			}
 			return srv, web, true
+		}
+		if r.Outcome == tlswire.NotTLS {
+			break
 		}
 	}
 	switch last.Outcome {

@@ -39,7 +39,7 @@ certgate example.com --at 2027-03-15
 - **Renewal:** certificates that automation should have replaced by now, new ones
   that were issued but never installed, a CA that asks for a replacement, and CAA
   records that will block the next renewal.
-- **TLS:** SSL 3.0 to TLS 1.3, every cipher and group the server accepts, small
+- **TLS:** SSL 2.0 to TLS 1.3, every cipher and group the server accepts, small
   Diffie-Hellman groups, post-quantum key exchange. `--policy intermediate`
   compares it with the TLSRef (formerly Mozilla) guideline.
 - **HTTPS:** redirects from HTTP, redirects back to HTTP, HSTS that is missing,

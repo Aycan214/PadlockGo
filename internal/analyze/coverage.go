@@ -123,7 +123,7 @@ func (r *run) endpoint(h *rules.Host) scanner.Endpoint {
 	}
 	if t := h.TLS; t != nil && h.File == "" {
 		e.Protocols = map[string]string{}
-		for _, v := range []uint16{tlswire.SSL30, tlswire.TLS10, tlswire.TLS11, tlswire.TLS12, tlswire.TLS13} {
+		for _, v := range []uint16{tlswire.SSL20, tlswire.SSL30, tlswire.TLS10, tlswire.TLS11, tlswire.TLS12, tlswire.TLS13} {
 			e.Protocols[tlswire.VersionName(v)] = fmtState(t.Versions[v])
 		}
 		for _, v := range []uint16{tlswire.TLS13, tlswire.TLS12, tlswire.TLS11, tlswire.TLS10, tlswire.SSL30} {

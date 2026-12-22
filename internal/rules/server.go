@@ -16,6 +16,9 @@ func (e *eval) protocol() {
 	t := e.h.TLS
 	v := func(id uint16) facts.State { return t.Versions[id] }
 	legacyOnly := v(tlswire.TLS12) == facts.No && v(tlswire.TLS13) == facts.No
+	if v(tlswire.SSL20) == facts.Yes {
+		e.add("protocol.sslv2", "", i18n.T("The server answered an SSL 2.0 greeting with its ciphers."))
+	}
 	if v(tlswire.SSL30) == facts.Yes {
 		e.add("protocol.sslv3", "", i18n.T("The server completed the first step of an SSL 3.0 handshake."))
 	}
@@ -29,6 +32,9 @@ func (e *eval) protocol() {
 	case legacyOnly:
 		if v(tlswire.SSL30) == facts.Yes {
 			old = append([]string{"SSL 3.0"}, old...)
+		}
+		if v(tlswire.SSL20) == facts.Yes {
+			old = append([]string{"SSL 2.0"}, old...)
 		}
 		f := e.add("protocol.legacy-only", "", i18n.Tf("It accepts only %s.", strings.Join(old, ", ")))
 		f.Clients = []string{"Chrome", "Edge", "Firefox", "Safari"}
