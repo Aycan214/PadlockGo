@@ -174,7 +174,7 @@ func renderServers(w io.Writer, st theme.Styles, rep *scanner.Report, boxW int) 
 		}
 		tls := ""
 		if verW > 0 {
-			tls = fmt.Sprintf("TLS %-*s  ", verW, s.Versions)
+			tls = fmt.Sprintf("%-*s  ", verW, s.Versions)
 		}
 		fmt.Fprintf(w, "   %s %s  %s%s  %s  %s\n", mark, st.Text.Render(fmt.Sprintf("%-*s", nameW, Truncate(s.Name, nameW))), st.Muted.Render(tls),
 			st.Muted.Render(fmt.Sprintf("%-*s", keyW, s.Certificate.Key)), st.Text.Render(fmt.Sprintf("%*s", expW, s.Expires)), st.Muted.Render(Truncate(s.Issuer, 24)))

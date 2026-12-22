@@ -65,6 +65,7 @@ type htmlData struct {
 	Notes         []string
 	Missing       []Missing
 	Servers       []Server
+	ManyHosts     bool // say in every closed row which server it is about
 	Days          []Day
 	Clean         bool
 	Accepted      []scanner.Accepted
@@ -157,6 +158,9 @@ func RenderHTML(rep *scanner.Report, gates scanner.Gates) ([]byte, error) {
 			CategoryKey: string(f.Category),
 			ShowNew:     rep.BaselineApplied && f.New,
 		})
+	}
+	for _, f := range rep.Findings {
+		data.ManyHosts = data.ManyHosts || where(f) != where(rep.Findings[0])
 	}
 	data.TopPriorities = pickTopPriorities(data.Findings, 5)
 	var buf bytes.Buffer
@@ -366,6 +370,7 @@ const htmlTemplate = `<!DOCTYPE html>
   .chev { color:var(--muted); font-size:11px; transition:transform .15s; width:12px; display:inline-block; }
   details[open] > summary .chev { transform:rotate(90deg); color:var(--brand); }
   .title { font-weight:600; font-size:14.5px; }
+  .rule .host { color:var(--text); }
   .rule { color:var(--muted); font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; font-size:12px; margin-left:auto; }
   .new { color:var(--brand); font-size:11px; font-weight:700; }
   .new.verify { color:#d97706; }
@@ -530,7 +535,7 @@ const htmlTemplate = `<!DOCTYPE html>
         <span class="title">{{.Title}}</span>
         {{if .ShowNew}}<span class="new">{{t "NEW"}}</span>{{end}}
         {{if .NeedsReview}}<span class="new verify">{{t "VERIFY"}}</span>{{end}}
-        <span class="rule">{{.RuleID}} · {{.Category.Label}}</span>
+        <span class="rule">{{if $.ManyHosts}}<span class="host">{{where .Finding}}</span> · {{end}}{{.RuleID}} · {{.Category.Label}}</span>
       </summary>
       <div class="body">
         <div class="kv-grid">
@@ -574,7 +579,7 @@ const htmlTemplate = `<!DOCTYPE html>
   <div class="card">
     <h2>{{t "Servers"}} ({{len .Servers}})</h2>
     {{range .Servers}}
-    <details class="mig"><summary><span class="chev">▸</span> {{if .Issues}}<span class="pill sev-{{.Worst}}">{{.Worst.Label}}</span>{{else}}<span class="ok">✓</span>{{end}} <span class="title">{{.Name}}</span> <span class="rule">{{if .Versions}}TLS {{.Versions}} · {{end}}{{.Certificate.Key}} · {{.Expires}}</span></summary>
+    <details class="mig"><summary><span class="chev">▸</span> {{if .Issues}}<span class="pill sev-{{.Worst}}">{{.Worst.Label}}</span>{{else}}<span class="ok">✓</span>{{end}} <span class="title">{{.Name}}</span> <span class="rule">{{if .Versions}}{{.Versions}} · {{end}}{{.Certificate.Key}} · {{.Expires}}</span></summary>
       <div class="body"><div class="kv-grid">
         <div class="kv"><span class="label">{{t "Certificate"}}</span>{{.Certificate.Subject}}<br><span class="muted">{{.Issuer}} · {{.Certificate.NotBefore.Format "2006-01-02"}} – {{.Certificate.NotAfter.Format "2006-01-02"}}</span></div>
         {{if .Stores}}<div class="kv"><span class="label">{{t "Trusted by"}}</span>{{range .Stores}}<div>{{if .Trusted}}<span class="ok">✓</span>{{else}}<span class="err">✗</span>{{end}} {{.Name}}{{if .Until}} {{tf "until %s" .Until}}{{end}}{{if .Reason}} <span class="muted">({{.Reason}})</span>{{end}}</div>{{end}}</div>{{end}}

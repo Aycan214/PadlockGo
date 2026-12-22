@@ -225,6 +225,35 @@ func TestHTML(t *testing.T) {
 	}
 }
 
+// Twelve closed rows with the same title are of no use without the host.
+func TestHTMLRowsNameTheServer(t *testing.T) {
+	r := sample()
+	row := regexp.MustCompile(`(?s)<details class="finding".*?</summary>`)
+	for i, s := range row.FindAllString(render(t, "html", r, noGates), -1) {
+		if !strings.Contains(s, where(r.Findings[i])) {
+			t.Errorf("row %d does not name %s", i, where(r.Findings[i]))
+		}
+	}
+	r.Findings = r.Findings[:1]
+	for _, s := range row.FindAllString(render(t, "html", r, noGates), -1) {
+		if strings.Contains(s, where(r.Findings[0])) {
+			t.Error("with one server the name in every row is noise")
+		}
+	}
+}
+
+func TestVersionList(t *testing.T) {
+	for want, in := range map[string]map[string]string{
+		"SSL 2.0, 3.0, TLS 1.0, 1.2?": {"SSL 2.0": "yes", "SSL 3.0": "yes", "TLS 1.0": "yes", "TLS 1.1": "no", "TLS 1.2": "unknown"},
+		"TLS 1.2, 1.3":                {"SSL 3.0": "no", "TLS 1.2": "yes", "TLS 1.3": "yes"},
+		"":                            nil,
+	} {
+		if got := versionList(in); got != want {
+			t.Errorf("got %q, want %q", got, want)
+		}
+	}
+}
+
 func TestNoFindings(t *testing.T) {
 	for _, f := range allNames {
 		if out := render(t, f, &scanner.Report{StartedAt: day, FinishedAt: day}, noGates); f != "github" && len(bytes.TrimSpace([]byte(out))) == 0 {

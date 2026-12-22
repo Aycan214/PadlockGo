@@ -199,16 +199,7 @@ func Servers(rep *scanner.Report) []Server {
 		if e.Certificate.DaysLeft < 0 {
 			s.Expires = i18n.T("expired")
 		}
-		var vs []string
-		for _, v := range []string{"SSL 3.0", "TLS 1.0", "TLS 1.1", "TLS 1.2", "TLS 1.3"} {
-			switch e.Protocols[v] {
-			case "yes":
-				vs = append(vs, strings.TrimPrefix(v, "TLS "))
-			case "unknown":
-				vs = append(vs, strings.TrimPrefix(v, "TLS ")+"?")
-			}
-		}
-		s.Versions = strings.Join(vs, ", ")
+		s.Versions = versionList(e.Protocols)
 		for _, f := range rep.Findings {
 			if f.URL == e.URL {
 				s.Issues++
@@ -228,6 +219,29 @@ func Servers(rep *scanner.Report) []Server {
 	}
 	slices.SortStableFunc(out, func(a, b Server) int { return cmp.Compare(b.Worst, a.Worst) })
 	return out
+}
+
+// versionList writes "SSL 3.0, TLS 1.0, 1.1"; a question mark stands behind a
+// version that got no clear answer.
+func versionList(protocols map[string]string) string {
+	var out []string
+	family := ""
+	for _, v := range []string{"SSL 2.0", "SSL 3.0", "TLS 1.0", "TLS 1.1", "TLS 1.2", "TLS 1.3"} {
+		state := protocols[v]
+		if state != "yes" && state != "unknown" {
+			continue
+		}
+		f, number, _ := strings.Cut(v, " ")
+		if f == family {
+			v = number
+		}
+		family = f
+		if state == "unknown" {
+			v += "?"
+		}
+		out = append(out, v)
+	}
+	return strings.Join(out, ", ")
 }
 
 // nameParts splits "CN=a,O=b\, c" at the commas that are not escaped, and
