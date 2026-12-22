@@ -37,7 +37,7 @@ go nowhere.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/scorecard-dark.svg">
-  <img alt="PadlockGo against six other TLS checkers. Defects found on 20 servers written after our last fix: PadlockGo 22 of 23, testssl.sh 18, sslyze 17, sslscan 13. Accuracy (F1): PadlockGo 0.98, testssl.sh 0.88, sslyze 0.85, sslscan 0.72. Time per server: PadlockGo 0.3 seconds, testssl.sh 69, sslyze 1.5, sslscan 0.2. Connections per server: PadlockGo 15 to 35, sslscan 57 to 108, testssl.sh 139 to 247, sslyze 662 to 674. Defects on mail, database and chat servers: PadlockGo 16 of 17, 9 in its first run, sslyze 14, testssl.sh 11, sslscan 6. Known vulnerabilities such as Heartbleed: PadlockGo tries none, testssl.sh and sslyze do." src="docs/assets/scorecard-light.svg" width="760">
+  <img alt="PadlockGo against six other TLS checkers. Defects found on 36 servers it had never seen, first try: PadlockGo 30 of 32, testssl.sh 28, sslyze 26, sslscan 17. Accuracy (F1): PadlockGo 0.97, testssl.sh 0.92, sslyze 0.90, sslscan 0.69. Time per server: PadlockGo 0.3 seconds, testssl.sh 77, sslyze 1.9, sslscan 0.3. Connections per server: PadlockGo 15 to 35, sslscan 57 to 108, testssl.sh 139 to 247, sslyze 662 to 674. Defects on mail, database and chat servers: PadlockGo 17 of 17, 9 in its first run, sslyze 14, testssl.sh 11, sslscan 6. Known vulnerabilities such as Heartbleed: PadlockGo tries none, testssl.sh and sslyze do." src="docs/assets/scorecard-light.svg" width="760">
 </picture>
 
 OpenSSL and curl decide what is wrong with each server, not PadlockGo. Every
@@ -134,9 +134,12 @@ padlockgo example.com --at 2027-03-15
   compares it with the TLSRef (formerly Mozilla) guideline.
 - **HTTPS:** redirects from HTTP, redirects back to HTTP, HSTS that is missing,
   invalid, short, or that locks visitors out of a subdomain.
-- **All servers together:** an address of a name that still sends the old
-  certificate or doesn't answer, one key used for many certificates, DNS aliases
-  that point to nothing.
+- **Every address of a name:** the second server that still sends the old certificate,
+  a self-signed one or an old TLS version, or that doesn't answer.
+- **All servers together:** one key used for many certificates, DNS aliases that point
+  to nothing.
+- **Who can still connect:** 23 clients, from Android 4.4, Windows 7 and Java 8 to
+  today's browsers, worked out without any more connections.
 
 `padlockgo rules` lists every rule, `padlockgo rules trust.p256-ca` explains one.
 
@@ -211,14 +214,14 @@ padlockgo ldap://dc.corp rdp://office.corp xmpp://chat.example.com --ca-file cor
 ```
 
 Protocols: `smtp`, `submission`, `lmtp`, `imap`, `pop3`, `sieve`, `nntp`, `ftp`,
-`ldap`, `xmpp`, `xmpp-server`, `rdp` and `postgres` start in plain text and switch
-to TLS; a server that can't is a finding. `smtps`, `imaps`, `pop3s`, `ldaps`,
-`ftps` and `tls://host:port` use TLS from the start.
+`ldap`, `xmpp`, `xmpp-server`, `irc`, `rdp`, `postgres` and `mysql` start in plain
+text and switch to TLS; a server that can't is a finding. `smtps`, `imaps`, `pop3s`,
+`ldaps`, `ftps`, `ircs` and `tls://host:port` use TLS from the start.
 
-MySQL and MariaDB are left out on purpose. They block an address after 100
-connections without a login, and a daily check would add to that count, for your
-applications behind the same address as well. Check the server's certificate file
-instead: `padlockgo server-cert.pem`.
+MySQL and MariaDB block an address after 100 connections without a login, for your
+applications behind the same address as well. So PadlockGo opens no more than 10,
+usually 5, and lists what it didn't check. Don't run it every hour. Checking the
+certificate file costs no connection at all: `padlockgo server-cert.pem`.
 
 ## Config
 

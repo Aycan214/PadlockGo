@@ -1,23 +1,23 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="760" height="548" viewBox="0 0 760 548" role="img" aria-labelledby="t d" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif">
 <title id="t">PadlockGo against six other TLS checkers</title>
-<desc id="d">Defects found: PadlockGo 22 / 23, testssl.sh: 18 · sslyze: 17 · sslscan: 13; Accuracy (F1): PadlockGo 0.98, testssl.sh: 0.88 · sslyze: 0.85 · sslscan: 0.72; Time per server: PadlockGo 0.3 s, testssl.sh: 69 s · sslyze: 1.5 s · sslscan: 0.2 s; Connections per server: PadlockGo 15–35, sslscan: 57–108 · testssl.sh: 139–247 · sslyze: 662–674; Mail, database and chat servers: PadlockGo 16 / 17, sslyze: 14 · testssl.sh: 11 · sslscan: 6; Known vulnerabilities tried: PadlockGo 0, testssl.sh and sslyze test for them</desc>
+<desc id="d">Defects found: PadlockGo 30 / 32, testssl.sh: 28 · sslyze: 26 · sslscan: 17; Accuracy (F1): PadlockGo 0.97, testssl.sh: 0.92 · sslyze: 0.90 · sslscan: 0.69; Time per server: PadlockGo 0.3 s, testssl.sh: 77 s · sslyze: 1.9 s · sslscan: 0.3 s; Connections per server: PadlockGo 15–35, sslscan: 57–108 · testssl.sh: 139–247 · sslyze: 662–674; Mail, database and chat servers: PadlockGo 17 / 17, sslyze: 14 · testssl.sh: 11 · sslscan: 6; Known vulnerabilities tried: PadlockGo 0, testssl.sh and sslyze test for them</desc>
 <rect width="760" height="548" rx="10" fill="#191919"/>
 <text x="24.0" y="40.0" font-size="21" font-weight="700" fill="#efefef" text-anchor="start">PadlockGo against six other TLS checkers</text>
 <text x="24.0" y="64.0" font-size="13.5" font-weight="400" fill="#a3a3a3" text-anchor="start">Same servers, same machine, December 2026.</text>
 <rect x="24.0" y="92" width="349.0" height="128" rx="10" fill="#222222" stroke="#333333"/>
 <text x="40.0" y="119.0" font-size="14" font-weight="600" fill="#efefef" text-anchor="start">Defects found</text>
-<text x="40.0" y="137.0" font-size="11.5" font-weight="400" fill="#a3a3a3" text-anchor="start">on 20 servers written after our last fix</text>
+<text x="40.0" y="137.0" font-size="11.5" font-weight="400" fill="#a3a3a3" text-anchor="start">on 36 servers it had never seen, first try</text>
 <rect x="40.0" y="156" width="4" height="30" rx="2" fill="#338ced"/>
-<text x="52.0" y="184.0" font-size="34" font-weight="650" fill="#efefef" text-anchor="start">22 / 23<tspan font-size="13" font-weight="600" fill="#a3a3a3" dx="8">PadlockGo</tspan></text>
-<text x="40.0" y="207.0" font-size="12.5" font-weight="400" fill="#a3a3a3" text-anchor="start">testssl.sh: 18 · sslyze: 17 · sslscan: 13</text>
+<text x="52.0" y="184.0" font-size="34" font-weight="650" fill="#efefef" text-anchor="start">30 / 32<tspan font-size="13" font-weight="600" fill="#a3a3a3" dx="8">PadlockGo</tspan></text>
+<text x="40.0" y="207.0" font-size="12.5" font-weight="400" fill="#a3a3a3" text-anchor="start">testssl.sh: 28 · sslyze: 26 · sslscan: 17</text>
 <rect x="256.9" y="160" width="100.1" height="24" rx="12" fill="#163a1d"/>
 <text x="306.9" y="176.5" font-size="12.5" font-weight="700" fill="#6fdc7f" text-anchor="middle">✓ best of 7</text>
 <rect x="387.0" y="92" width="349.0" height="128" rx="10" fill="#222222" stroke="#333333"/>
 <text x="403.0" y="119.0" font-size="14" font-weight="600" fill="#efefef" text-anchor="start">Accuracy (F1)</text>
 <text x="403.0" y="137.0" font-size="11.5" font-weight="400" fill="#a3a3a3" text-anchor="start">same servers; no false alarms</text>
 <rect x="403.0" y="156" width="4" height="30" rx="2" fill="#338ced"/>
-<text x="415.0" y="184.0" font-size="34" font-weight="650" fill="#efefef" text-anchor="start">0.98<tspan font-size="13" font-weight="600" fill="#a3a3a3" dx="8">PadlockGo</tspan></text>
-<text x="403.0" y="207.0" font-size="12.5" font-weight="400" fill="#a3a3a3" text-anchor="start">testssl.sh: 0.88 · sslyze: 0.85 · sslscan: 0.72</text>
+<text x="415.0" y="184.0" font-size="34" font-weight="650" fill="#efefef" text-anchor="start">0.97<tspan font-size="13" font-weight="600" fill="#a3a3a3" dx="8">PadlockGo</tspan></text>
+<text x="403.0" y="207.0" font-size="12.5" font-weight="400" fill="#a3a3a3" text-anchor="start">testssl.sh: 0.92 · sslyze: 0.90 · sslscan: 0.69</text>
 <rect x="619.9" y="160" width="100.1" height="24" rx="12" fill="#163a1d"/>
 <text x="669.9" y="176.5" font-size="12.5" font-weight="700" fill="#6fdc7f" text-anchor="middle">✓ best of 7</text>
 <rect x="24.0" y="234" width="349.0" height="128" rx="10" fill="#222222" stroke="#333333"/>
@@ -25,7 +25,7 @@
 <text x="40.0" y="279.0" font-size="11.5" font-weight="400" fill="#a3a3a3" text-anchor="start">median on the same servers</text>
 <rect x="40.0" y="298" width="4" height="30" rx="2" fill="#338ced"/>
 <text x="52.0" y="326.0" font-size="34" font-weight="650" fill="#efefef" text-anchor="start">0.3 s<tspan font-size="13" font-weight="600" fill="#a3a3a3" dx="8">PadlockGo</tspan></text>
-<text x="40.0" y="349.0" font-size="12.5" font-weight="400" fill="#a3a3a3" text-anchor="start">testssl.sh: 69 s · sslyze: 1.5 s · sslscan: 0.2 s</text>
+<text x="40.0" y="349.0" font-size="12.5" font-weight="400" fill="#a3a3a3" text-anchor="start">testssl.sh: 77 s · sslyze: 1.9 s · sslscan: 0.3 s</text>
 <rect x="221.4" y="302" width="135.6" height="24" rx="12" fill="#333333"/>
 <text x="289.2" y="318.5" font-size="12.5" font-weight="700" fill="#c4c4c4" text-anchor="middle">like the fastest</text>
 <rect x="387.0" y="234" width="349.0" height="128" rx="10" fill="#222222" stroke="#333333"/>
@@ -40,7 +40,7 @@
 <text x="40.0" y="403.0" font-size="14" font-weight="600" fill="#efefef" text-anchor="start">Mail, database and chat servers</text>
 <text x="40.0" y="421.0" font-size="11.5" font-weight="400" fill="#a3a3a3" text-anchor="start">17 defects on 24 servers (first run: 9)</text>
 <rect x="40.0" y="440" width="4" height="30" rx="2" fill="#338ced"/>
-<text x="52.0" y="468.0" font-size="34" font-weight="650" fill="#efefef" text-anchor="start">16 / 17<tspan font-size="13" font-weight="600" fill="#a3a3a3" dx="8">PadlockGo</tspan></text>
+<text x="52.0" y="468.0" font-size="34" font-weight="650" fill="#efefef" text-anchor="start">17 / 17<tspan font-size="13" font-weight="600" fill="#a3a3a3" dx="8">PadlockGo</tspan></text>
 <text x="40.0" y="491.0" font-size="12.5" font-weight="400" fill="#a3a3a3" text-anchor="start">sslyze: 14 · testssl.sh: 11 · sslscan: 6</text>
 <rect x="249.8" y="444" width="107.2" height="24" rx="12" fill="#163a1d"/>
 <text x="303.4" y="460.5" font-size="12.5" font-weight="700" fill="#6fdc7f" text-anchor="middle">✓ most found</text>

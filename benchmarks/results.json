@@ -4,15 +4,15 @@
     "title": "PadlockGo against six other TLS checkers",
     "subtitle": "Same servers, same machine, December 2026.",
     "tiles": [
-      {"label": "Defects found", "sub": "on 20 servers written after our last fix", "value": "22 / 23",
-       "others": "testssl.sh: 18 · sslyze: 17 · sslscan: 13", "badge": "best of 7", "better": true},
-      {"label": "Accuracy (F1)", "sub": "same servers; no false alarms", "value": "0.98",
-       "others": "testssl.sh: 0.88 · sslyze: 0.85 · sslscan: 0.72", "badge": "best of 7", "better": true},
+      {"label": "Defects found", "sub": "on 36 servers it had never seen, first try", "value": "30 / 32",
+       "others": "testssl.sh: 28 · sslyze: 26 · sslscan: 17", "badge": "best of 7", "better": true},
+      {"label": "Accuracy (F1)", "sub": "same servers; no false alarms", "value": "0.97",
+       "others": "testssl.sh: 0.92 · sslyze: 0.90 · sslscan: 0.69", "badge": "best of 7", "better": true},
       {"label": "Time per server", "sub": "median on the same servers", "value": "0.3 s",
-       "others": "testssl.sh: 69 s · sslyze: 1.5 s · sslscan: 0.2 s", "badge": "like the fastest"},
+       "others": "testssl.sh: 77 s · sslyze: 1.9 s · sslscan: 0.3 s", "badge": "like the fastest"},
       {"label": "Connections per server", "sub": "counted by the server, three healthy servers", "value": "15–35",
        "others": "sslscan: 57–108 · testssl.sh: 139–247 · sslyze: 662–674", "badge": "fewest", "better": true},
-      {"label": "Mail, database and chat servers", "sub": "17 defects on 24 servers (first run: 9)", "value": "16 / 17",
+      {"label": "Mail, database and chat servers", "sub": "17 defects on 24 servers (first run: 9)", "value": "17 / 17",
        "others": "sslyze: 14 · testssl.sh: 11 · sslscan: 6", "badge": "most found", "better": true},
       {"label": "Known vulnerabilities tried", "sub": "Heartbleed, ROBOT and others; PadlockGo never attacks", "value": "0",
        "others": "testssl.sh and sslyze test for them", "badge": "use theirs for that"}
@@ -20,10 +20,10 @@
   },
   "charts": {
     "accuracy": {
-      "title": "How well each tool judges 20 new servers",
-      "subtitle": "F1 on 23 defects: 1.00 means every defect found and no false alarm. Written after our last fix.",
+      "title": "How well each tool judges 36 new servers",
+      "subtitle": "F1 on 32 defects: 1.00 means every defect found and no false alarm. First try of every tool.",
       "format": "{:.2f}", "max": 1,
-      "rows": [["PadlockGo", 0.98], ["testssl.sh", 0.88], ["sslyze", 0.85], ["sslscan", 0.72], ["tlschecker", 0.69], ["tlsx", 0.50], ["nmap", 0.36]]
+      "rows": [["PadlockGo", 0.97], ["testssl.sh", 0.92], ["sslyze", 0.90], ["sslscan", 0.69], ["tlschecker", 0.64], ["tlsx", 0.40], ["nmap", 0.40]]
     }
   }
 }

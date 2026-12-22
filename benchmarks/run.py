@@ -17,6 +17,7 @@ TOOLS = {
 
 
 PROTO = {}
+ADDRESSES = {}  # of the servers that have more than one
 
 
 def sh(*a, **k):
@@ -36,6 +37,19 @@ def start(tool):
 def one(box, out, tool, host, port, i):
     done = out / f"{host}_{port}.meta"
     if done.exists():
+        return
+    if tool == "testssl" and host in ADDRESSES:
+        # It reads /etc/hosts itself and gives up on a name with two lines there;
+        # with DNS it would check both addresses.
+        found, took = [], 0
+        for k, ip in enumerate(ADDRESSES[host]):
+            t, f = time.time(), f"/tmp/{tool}{i}-{k}.json"
+            r = sh("docker", "exec", box, *(x.format(host=host, port=port, n=f"{tool}{i}-{k}") for x in [TOOLS[tool][1][0], "--ip", ip, *TOOLS[tool][1][1:]]), timeout=900)
+            found += json.loads(sh("docker", "exec", box, "cat", f).stdout)
+            took += time.time() - t
+        (out / f"{host}_{port}.out").write_text(r.stdout, encoding="utf-8")
+        (out / f"{host}_{port}.data").write_text(json.dumps(found), encoding="utf-8")
+        done.write_text(json.dumps(dict(code=r.returncode, seconds=round(took, 2))))
         return
     n = f"{tool}{i}"
     p = PROTO.get((host, port), "")
@@ -59,6 +73,8 @@ if __name__ == "__main__":
     a = [x for x in a if x != "--only"]
     if a[0].startswith("unseen"):
         SERVER = "padlockgo-unseen"
+    if a[0].startswith("latest"):
+        SERVER = "padlockgo-latest"
     if a[0].startswith("fresh"):
         SERVER = "padlockgo-fresh"
     if a[0].startswith("mail"):  # set E; tlsx and tlschecker have no STARTTLS
@@ -73,6 +89,8 @@ if __name__ == "__main__":
     (HERE / "work" / SERVER).mkdir(parents=True, exist_ok=True)  # each server container has its own CA
     shutil.copy(HERE / "work/padlockgo", HERE / "work" / SERVER / "padlockgo")
     (HERE / "work" / SERVER / "ca.pem").write_text(sh("docker", "exec", SERVER, "cat", "/srv/ca.pem").stdout, newline="\n")
+    for f in {"own": ["bench", "badssl"]}.get(a[0], [a[0]]):
+        ADDRESSES.update({r["host"]: list(r["detail"]) for r in json.loads((HERE / f"raw/truth-{f}.json").read_text()) if len(r.get("detail") or {}) > 1 and a[0] != "mail"})
     for tool in a[1:]:
         box, out = start(tool), HERE / "raw" / a[0] / tool
         out.mkdir(parents=True, exist_ok=True)

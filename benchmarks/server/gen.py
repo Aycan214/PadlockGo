@@ -54,7 +54,11 @@ if DOMAIN == "unseen.example":
     cert("smallinter", "smallinter-rsa1024", "/O=Bench Trust/CN=Bench CA small", CA, -850, 1500, ("root", "root-rsa4096"))
 if DOMAIN == "unseen2.example":
     cert("md5inter", "md5inter-rsa3072", "/O=Bench Trust/CN=Bench CA MD5", CA, -850, 1500, ("root", "root-rsa4096"), "md5")
-CAKEY = {n: f"{n}-rsa3072" for n in ("inter", "sha1inter", "expiredinter", "strangerinter", "inter1", "ncinter", "inter0", "deepinter", "md5inter")}
+if DOMAIN == "unseen3.example":
+    cert("futureinter", "futureinter-rsa3072", "/O=Bench Trust/CN=Bench CA Next", CA, 5, 1500, ("root", "root-rsa4096"))
+    cert("root1", "root1-rsa4096", "/O=Bench Trust/CN=Bench Root 9", CA, -2000, 1500)
+    cert("inter9", "inter9-rsa3072", "/O=Bench Trust/CN=Bench CA 9", CA, -850, 1400, ("root1", "root1-rsa4096"))
+CAKEY = {n: f"{n}-rsa3072" for n in ("inter", "sha1inter", "expiredinter", "strangerinter", "inter1", "ncinter", "inter0", "deepinter", "md5inter", "futureinter", "inter9")}
 CAKEY["smallinter"] = "smallinter-rsa1024"
 
 
@@ -110,7 +114,7 @@ for c in CASES:
     ips = [ip]
     if w.get("second"):
         ip2 = f"10.77.2.{n}"
-        p2, k2 = leaf(c, c["name"] + ".second", c["host"], {"names": ["other-name." + DOMAIN]} if w["second"] == "othername" else {"start": -120, "end": -30})
+        p2, k2 = leaf(c, c["name"] + ".second", c["host"], {"names": ["other-name." + DOMAIN]} if w["second"] == "othername" else {"issuer": "self"} if w["second"] == "selfsigned" else {"start": -120, "end": -30})
         out.append(server(c, ip2, p2, k2))
         hosts.append((ip2, c["host"])); ips.append(ip2)
     if w.get("plain") != "closed":

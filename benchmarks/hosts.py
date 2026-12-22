@@ -30,6 +30,8 @@ def load(rnd=""):
         return [("C", r["host"], r["port"], r["faults"], []) for r in json.loads((HERE / "raw/truth-public.json").read_text())]
     if rnd.startswith("mail"):
         return [("E", r["host"], r["port"], r["faults"], []) for r in json.loads((HERE / "raw/truth-mail.json").read_text())]
+    if rnd.startswith("latest"):
+        return [("G", r["host"], r["port"], r["faults"], []) for r in json.loads((HERE / "raw/truth-latest.json").read_text())]
     if rnd.startswith("fresh"):
         return [("F", r["host"], r["port"], r["faults"], []) for r in json.loads((HERE / "raw/truth-fresh.json").read_text())]
     if rnd.startswith("unseen"):

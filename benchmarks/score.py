@@ -355,6 +355,8 @@ def score(rnd):
             if truth.get("no_starttls") and re.search(r"(?i)not (appear to )?support STARTTLS|STARTTLS.{0,40}not (offered|supported)|doesn't (support|offer) STARTTLS|No STARTTLS", said):
                 got = {"no_starttls"}, {"no_starttls"}
             fl, sh = got or (set(), set())
+            if truth.get("not_trusted") and not truth.get("not_yet_valid"):  # "the chain is not yet valid" is the right answer for a CA from the future
+                fl, sh = ({"not_trusted" if k == "not_yet_valid" else k for k in x} for x in (fl, sh))
             if got is not None:
                 sh = sh | {k for k in FIELDS[tool].split() if truth.get(k)}
             rows.append(dict(set=s, host=host, hold=s in "AB" and holdout(host), read=got is not None, err=err, seconds=meta["seconds"], code=meta["code"], flag=judge(fl, truth, ignore), show=judge(sh, truth, ignore)))

@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Runs the comparison again. Needs Docker, Go and Python.
 #
-#   benchmarks/run.sh fresh  [TOOL...]     20 servers written after the last fix
+#   benchmarks/run.sh latest [TOOL...]     36 servers written after the last change
+#   benchmarks/run.sh fresh  [TOOL...]     20 servers
 #   benchmarks/run.sh unseen [TOOL...]     26 servers
 #   benchmarks/run.sh own    [TOOL...]     112 servers: badssl.com and our own
 #   benchmarks/run.sh mail   [TOOL...]     24 mail, database, chat and directory servers
@@ -15,11 +16,12 @@ export MSYS_NO_PATHCONV=1
 cd "$(dirname "$0")"
 what=${1:-}; shift || true
 case "$what" in
+  latest) name=padlockgo-latest set=G hosts=unseen3.example ;;
   fresh) name=padlockgo-fresh set=F hosts=unseen2.example ;;
   unseen) name=padlockgo-unseen set=D hosts=unseen.example ;;
   own|connections) name=padlockgo-bench set= hosts=bench.example ;;
   mail) name=padlockgo-mail ;;
-  *) sed -n '2,13p' run.sh; exit 2 ;;
+  *) sed -n '2,14p' run.sh; exit 2 ;;
 esac
 mkdir -p raw work
 

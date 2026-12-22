@@ -106,3 +106,7 @@ if os.environ.get("SET") == "F":
     CASES.clear()
     DOMAIN = "unseen2.example"
     exec(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "cases_f.py")).read())
+if os.environ.get("SET") == "G":
+    CASES.clear()
+    DOMAIN = "unseen3.example"
+    exec(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "cases_g.py")).read())

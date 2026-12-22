@@ -29,7 +29,7 @@ RUN mkdir -p /srv && for b in 512 1024 2048; do openssl dhparam -out /srv/dh$b.p
 RUN openssl dhparam -out /srv/dh1536.pem 1536 2>/dev/null
 COPY --from=old /opt/nginx-old /opt/nginx-old
 COPY --from=badssl /badssl.com /var/www/badssl
-COPY cases.py cases_d.py cases_f.py gen.py truth.py entry.sh /srv/
+COPY cases.py cases_d.py cases_f.py cases_g.py gen.py truth.py entry.sh /srv/
 
 RUN mkdir -p /etc/keys && cp /var/www/badssl/certs/sets/current/gen/key/*.key /etc/keys/
 WORKDIR /srv
