@@ -176,9 +176,68 @@ func TestPlain(t *testing.T) {
 	}
 }
 
+// A firewall that lets neither DNS over HTTPS service through.
+func TestMachineResolverIsLast(t *testing.T) {
+	u, err := net.ListenPacket("udp", "127.0.0.1:0")
+	if err != nil {
+		t.Skip(err)
+	}
+	defer u.Close()
+	go func() {
+		b := make([]byte, 4096)
+		for {
+			n, from, err := u.ReadFrom(b)
+			if err != nil {
+				return
+			}
+			u.WriteTo(zone(b[:n]), from)
+		}
+	}()
+	var tried atomic.Int32
+	closed, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer closed.Close()
+	go func() {
+		for {
+			c, err := closed.Accept()
+			if err != nil {
+				return
+			}
+			tried.Add(1)
+			c.Close()
+		}
+	}()
+	c := New("", 5*time.Second, "test")
+	c.Servers = []string{"https://" + closed.Addr().String(), u.LocalAddr().String()}
+	check(t, c)
+	if n := tried.Load(); n > 8 { // broken.example goes round all servers
+		t.Errorf("the blocked service was tried %d times; the one that works should come first", n)
+	}
+	c = New("", 5*time.Second, "test")
+	c.Servers = []string{"https://" + closed.Addr().String() + "/dns-query"}
+	if _, _, err := c.CAA(context.Background(), "example.com"); err == nil || !strings.Contains(err.Error(), "no DNS server answered (asked: 127.0.0.1:") || strings.Contains(err.Error(), "EOF") {
+		t.Errorf("%v", err)
+	}
+}
+
+func TestNameservers(t *testing.T) {
+	got := nameservers("# made by hand\nsearch corp.example\nnameserver 10.0.0.53\nnameserver\nnameserver fd00::1\nnameserver not-an-address\noptions edns0\n")
+	if want := []string{"10.0.0.53:53", "[fd00::1]:53"}; !reflect.DeepEqual(got, want) {
+		t.Errorf("%v, want %v", got, want)
+	}
+	for _, s := range system() {
+		if _, _, err := net.SplitHostPort(s); err != nil {
+			t.Error(err)
+		}
+	}
+	t.Log("this machine:", len(system()))
+}
+
 func TestResolverAddress(t *testing.T) {
 	for in, want := range map[string]string{"10.0.0.53": "10.0.0.53:53", "10.0.0.53:5353": "10.0.0.53:5353", "fd00::1": "[fd00::1]:53", "[fd00::1]:54": "[fd00::1]:54"} {
-		if got := New(in, 0, "").Plain; got != want {
+		if got := New(in, 0, "").Servers; len(got) != 1 || got[0] != want {
 			t.Errorf("%s: %s, want %s", in, got, want)
 		}
 	}

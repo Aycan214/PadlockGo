@@ -155,8 +155,9 @@ again.
   two at a time per host and four per server. It exploits nothing and doesn't look for
   security holes in your application.
 - It asks others only for public data: the logs above, the CA's revocation list
-  and renewal window, and CAA records through Cloudflare or Google
-  (`--resolver 10.0.0.53` uses your own). `--offline` switches all of that off.
+  and renewal window, and CAA records through Cloudflare or Google, or this
+  machine's DNS server if both are blocked (`--resolver 10.0.0.53` uses your
+  own). `--offline` switches all of that off.
 - The root stores and logs are built in. `certgate update` downloads the current
   ones; a report tells you when they get old.
 - Only scan servers you are allowed to scan.

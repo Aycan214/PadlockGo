@@ -27,16 +27,16 @@ const typeCAA dnsmessage.Type = 257
 
 // Client asks a resolver. Answers are kept for the run.
 type Client struct {
-	// Servers are DNS over HTTPS addresses, tried in order.
-	Servers []string
-	// Plain is a resolver as host:port, used instead of Servers when set.
-	Plain     string
+	// Servers are asked in order until one answers: the https:// address of a
+	// DNS over HTTPS service, or host:port of a normal DNS server.
+	Servers   []string
 	HTTP      *http.Client
 	Timeout   time.Duration
 	UserAgent string
 
 	mu    sync.Mutex
 	cache map[string]*entry
+	first int // the server that answered last
 }
 
 type entry struct {
@@ -45,18 +45,20 @@ type entry struct {
 	err  error
 }
 
-// New returns a client for the public resolvers of Cloudflare and Google, or
-// for resolver if that is not empty.
+// New returns a client for the public resolvers of Cloudflare and Google and,
+// where a firewall blocks both, the DNS servers of this machine; or only for
+// resolver if that is not empty. The machine's servers come last because
+// inside a company they often answer differently from the public DNS.
 func New(resolver string, timeout time.Duration, userAgent string) *Client {
 	c := &Client{
-		Servers: []string{"https://cloudflare-dns.com/dns-query", "https://dns.google/dns-query"},
+		Servers: append([]string{"https://cloudflare-dns.com/dns-query", "https://dns.google/dns-query"}, system()...),
 		HTTP:    &http.Client{Timeout: timeout}, Timeout: timeout, UserAgent: userAgent, cache: map[string]*entry{},
 	}
 	if resolver != "" {
 		if _, _, err := net.SplitHostPort(resolver); err != nil {
 			resolver = net.JoinHostPort(strings.Trim(resolver, "[]"), "53")
 		}
-		c.Plain = resolver
+		c.Servers = []string{resolver}
 	}
 	return c
 }
@@ -93,37 +95,62 @@ func (c *Client) query(ctx context.Context, name string, typ dnsmessage.Type) (A
 		Header:    dnsmessage.Header{RecursionDesired: true},
 		Questions: []dnsmessage.Question{{Name: q, Type: typ, Class: dnsmessage.ClassINET}},
 	}
-	if c.Plain != "" {
-		msg.ID = uint16(rand.Uint32())
-	}
-	raw, err := msg.Pack()
-	if err != nil {
-		return Answer{}, err
-	}
-	if c.Plain != "" {
-		b, err := c.plain(ctx, raw)
-		if err != nil {
-			return Answer{}, err
-		}
-		return parse(b)
-	}
+	c.mu.Lock()
+	first := c.first
+	c.mu.Unlock()
 	var last error
-	for _, server := range c.Servers {
+	for i := range c.Servers {
+		n := (first + i) % len(c.Servers)
+		server := c.Servers[n]
+		web := strings.HasPrefix(server, "http")
 		for range 2 {
-			b, err := c.https(ctx, server, raw)
+			msg.ID = 0 // RFC 8484, 4.1
+			if !web {
+				msg.ID = uint16(rand.Uint32())
+			}
+			raw, err := msg.Pack()
+			if err != nil {
+				return Answer{}, err
+			}
+			var b []byte
+			if web {
+				b, err = c.https(ctx, server, raw)
+			} else {
+				b, err = c.plain(ctx, server, raw)
+			}
 			if err == nil {
 				var a Answer
-				if a, err = parse(b); err == nil {
-					return a, nil
+				if a, err = parse(b); err == nil || errors.Is(err, ErrBadCAA) {
+					c.mu.Lock()
+					c.first = n
+					c.mu.Unlock()
+					return a, err
 				}
 			}
-			last = err
+			if last == nil || !errors.Is(err, errSilent) {
+				last = err
+			}
 			if ctx.Err() != nil {
-				return Answer{}, last
+				return Answer{}, ctx.Err()
 			}
 		}
 	}
+	if errors.Is(last, errSilent) {
+		return Answer{}, fmt.Errorf(i18n.T("no DNS server answered (asked: %s)"), strings.Join(c.names(), ", "))
+	}
 	return Answer{}, last
+}
+
+var errSilent = errors.New("no answer")
+
+// names are the servers as a reader knows them.
+func (c *Client) names() []string {
+	var out []string
+	for _, s := range c.Servers {
+		s = strings.TrimSuffix(strings.TrimSuffix(strings.TrimPrefix(s, "https://"), "/dns-query"), ":53")
+		out = append(out, s)
+	}
+	return out
 }
 
 func (c *Client) https(ctx context.Context, server string, raw []byte) ([]byte, error) {
@@ -136,7 +163,7 @@ func (c *Client) https(ctx context.Context, server string, raw []byte) ([]byte, 
 	req.Header.Set("User-Agent", c.UserAgent)
 	resp, err := c.HTTP.Do(req)
 	if err != nil {
-		return nil, err
+		return nil, errSilent
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
@@ -145,42 +172,41 @@ func (c *Client) https(ctx context.Context, server string, raw []byte) ([]byte, 
 	return io.ReadAll(io.LimitReader(resp.Body, 1<<16))
 }
 
-// plain asks over UDP and repeats over TCP if the answer was cut off.
-func (c *Client) plain(ctx context.Context, raw []byte) ([]byte, error) {
+// plain asks over UDP, and over TCP if the answer was cut off.
+func (c *Client) plain(ctx context.Context, server string, raw []byte) ([]byte, error) {
 	d := net.Dialer{Timeout: c.Timeout}
-	var last error
-	for range 2 {
-		conn, err := d.DialContext(ctx, "udp", c.Plain)
-		if err != nil {
-			return nil, err
-		}
-		conn.SetDeadline(time.Now().Add(c.Timeout / 2))
-		buf := make([]byte, 4096)
-		if _, err = conn.Write(raw); err == nil {
-			var n int
-			for {
-				if n, err = conn.Read(buf); err != nil {
-					break
-				}
-				if n < 12 || !bytes.Equal(buf[:2], raw[:2]) {
-					continue // not the answer to this question
-				}
-				conn.Close()
-				if buf[2]&2 != 0 { // truncated
-					return c.tcp(ctx, raw)
-				}
-				return buf[:n], nil
-			}
-		}
-		last = err
-		conn.Close()
+	conn, err := d.DialContext(ctx, "udp", server)
+	if err != nil {
+		return nil, errSilent
 	}
-	return nil, last
+	defer conn.Close()
+	conn.SetDeadline(time.Now().Add(c.Timeout / 2))
+	if _, err := conn.Write(raw); err != nil {
+		return nil, errSilent
+	}
+	buf := make([]byte, 4096)
+	for {
+		n, err := conn.Read(buf)
+		if err != nil {
+			return nil, errSilent
+		}
+		if n < 12 || !bytes.Equal(buf[:2], raw[:2]) {
+			continue // not the answer to this question
+		}
+		if buf[2]&2 == 0 {
+			return buf[:n], nil
+		}
+		b, err := c.tcp(ctx, server, raw)
+		if err != nil {
+			return nil, errSilent
+		}
+		return b, nil
+	}
 }
 
-func (c *Client) tcp(ctx context.Context, raw []byte) ([]byte, error) {
+func (c *Client) tcp(ctx context.Context, server string, raw []byte) ([]byte, error) {
 	d := net.Dialer{Timeout: c.Timeout}
-	conn, err := d.DialContext(ctx, "tcp", c.Plain)
+	conn, err := d.DialContext(ctx, "tcp", server)
 	if err != nil {
 		return nil, err
 	}

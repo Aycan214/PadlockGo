@@ -310,6 +310,7 @@
     "the port is open, but the server never answers a TLS handshake": "port açık, ama sunucu TLS el sıkışmasına hiç yanıt vermiyor",
     "the redirect does not lead to a website": "yönlendirme bir web sitesine gitmiyor",
     "the redirect is not a valid address": "yönlendirme geçerli bir adres değil",
+    "no DNS server answered (asked: %s)": "hiçbir DNS sunucusu cevap vermedi (sorulanlar: %s)",
     "the resolver answered %s": "DNS çözümleyicisinin yanıtı: %s",
     "the run was interrupted": "çalışma yarıda kesildi",
     "the run was interrupted, so the score covers only part of the servers": "çalışma yarıda kesildi, bu yüzden puan sunucuların yalnızca bir kısmını kapsıyor",

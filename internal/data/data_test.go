@@ -2,6 +2,7 @@ package data
 
 import (
 	"crypto/ecdsa"
+	"crypto/x509"
 	"slices"
 	"testing"
 	"time"
@@ -38,6 +39,27 @@ func TestEmbeddedBundle(t *testing.T) {
 				t.Errorf("Izenpe in Mozilla: %s", got)
 			}
 		}
+	}
+}
+
+// The pool behind certgate's own requests on machines without a store.
+func TestPool(t *testing.T) {
+	b, err := Embedded()
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, n := b.Pool(Mozilla), 0
+	for _, r := range b.Roots {
+		e, trusted := r.Stores[Mozilla]
+		_, err := r.Cert.Verify(x509.VerifyOptions{Roots: p, CurrentTime: b.BuiltAt, KeyUsages: []x509.ExtKeyUsage{x509.ExtKeyUsageAny}})
+		if want := trusted && e.IssuedUntil.IsZero() && len(e.Names) == 0; want != (err == nil) {
+			t.Errorf("%s: in the pool %v, want %v (%v)", r.Name, err == nil, want, err)
+		} else if want {
+			n++
+		}
+	}
+	if n < 80 {
+		t.Errorf("only %d roots", n)
 	}
 }
 

@@ -5,6 +5,7 @@ package main
 import (
 	"bufio"
 	"context"
+	"crypto/x509"
 	"errors"
 	"flag"
 	"fmt"
@@ -12,6 +13,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -45,12 +47,28 @@ const (
 )
 
 func main() {
+	ownRoots()
 	os.Exit(run(os.Args[1:]))
 }
 
 // isTerminal uses the console API, which is reliable for a double-clicked
 // .exe where file-mode checks are not.
 func isTerminal(f *os.File) bool { return term.IsTerminal(int(f.Fd())) }
+
+// ownRoots lets certgate's own requests (certificate logs, CAA, OCSP) work in
+// a minimal container without a certificate store. Servers are always judged by
+// the browsers' stores, with or without this.
+func ownRoots() {
+	if runtime.GOOS == "windows" || runtime.GOOS == "darwin" {
+		return
+	}
+	if p, err := x509.SystemCertPool(); err == nil && !p.Equal(x509.NewCertPool()) {
+		return
+	}
+	if b, err := data.Load(); err == nil {
+		x509.SetFallbackRoots(b.Pool(data.Mozilla))
+	}
+}
 
 func run(args []string) int {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -177,7 +195,7 @@ func runCheck(ctx context.Context, args []string) int {
 	timeout := fs.Duration("timeout", 10*time.Second, "Time limit for one connection")
 	concurrency := fs.Int("concurrency", 8, "Hosts to check at the same time (1-32); each gets two connections at most")
 	offline := fs.Bool("offline", false, "Talk only to the servers: no logs, revocation lists, CAA records or renewal windows")
-	resolver := fs.String("resolver", "", "DNS server for CAA and alias records, e.g. 10.0.0.53 (default: DNS over HTTPS from Cloudflare, then Google)")
+	resolver := fs.String("resolver", "", "DNS server for CAA and alias records, e.g. 10.0.0.53 (default: DNS over HTTPS from Cloudflare, then Google, then this machine's DNS server)")
 	lang := fs.String("lang", "", "Report language: en (default) or tr (Turkish); CERTGATE_LANG works too")
 	only := fs.String("only", "", "Comma-separated checks or rule IDs to run (see certgate rules)")
 	skip := fs.String("skip", "", "Comma-separated checks or rule IDs to skip")

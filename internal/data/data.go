@@ -243,6 +243,19 @@ func (b *Bundle) Encode() ([]byte, error) {
 	return buf.Bytes(), nil
 }
 
+// Pool holds the roots that a store trusts today without conditions. certgate
+// uses it for its own requests on machines without a certificate store, such as
+// a minimal container.
+func (b *Bundle) Pool(s Store) *x509.CertPool {
+	p := x509.NewCertPool()
+	for _, r := range b.Roots {
+		if e, ok := r.Stores[s]; ok && e.IssuedUntil.IsZero() && len(e.Names) == 0 {
+			p.AddCert(r.Cert)
+		}
+	}
+	return p
+}
+
 // Age is how old the data is at now.
 func (b *Bundle) Age(now time.Time) time.Duration { return max(0, now.Sub(b.BuiltAt)) }
 
