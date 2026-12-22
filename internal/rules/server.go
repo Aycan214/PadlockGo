@@ -97,6 +97,8 @@ func (e *eval) cipher() {
 		}
 	}
 	switch {
+	case t.DHBits > 1024 && !prime(t):
+		e.add("cipher.unsafe-dh", "", i18n.Tf("The %d-bit number in use is not a prime, so the key exchange can be broken.", t.DHBits)).Severity = high
 	case t.DHBits > 0 && t.DHBits < 2048:
 		f := e.add("cipher.weak-dh", "", i18n.Tf("The server uses a %d-bit group.", t.DHBits))
 		if t.DHBits > 1024 {
@@ -219,18 +221,19 @@ func (e *eval) policy() {
 	}
 }
 
-// group reports a Diffie-Hellman group that is large enough but not built the
-// way it should be.
+// prime reports whether the Diffie-Hellman modulus is a prime, or was not
+// tested.
+func prime(t *facts.TLS) bool {
+	return len(t.DHPrime) == 0 || t.DHBits > 4096 || new(big.Int).SetBytes(t.DHPrime).ProbablyPrime(20)
+}
+
+// group reports a Diffie-Hellman group that is large enough and a prime, but
+// not built the way it should be.
 func (e *eval) group(t *facts.TLS) bool {
 	if len(t.DHPrime) == 0 || t.DHBits > 4096 { // too slow to test
 		return false
 	}
-	p := new(big.Int).SetBytes(t.DHPrime)
-	if !p.ProbablyPrime(20) {
-		e.add("cipher.unsafe-dh", "", i18n.Tf("The %d-bit number in use is not a prime, so the key exchange can be broken.", t.DHBits)).Severity = high
-		return true
-	}
-	if q := new(big.Int).Rsh(p, 1); q.ProbablyPrime(20) {
+	if q := new(big.Int).Rsh(new(big.Int).SetBytes(t.DHPrime), 1); q.ProbablyPrime(20) {
 		return false
 	}
 	f := e.add("cipher.unsafe-dh", "", i18n.Tf("The %d-bit prime is not a safe prime, so nobody can tell from outside how strong the group is.", t.DHBits))

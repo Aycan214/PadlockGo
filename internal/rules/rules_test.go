@@ -567,12 +567,16 @@ var examples = map[string]struct{ hit, miss []example }{
 			{"1024 bits", high_, func(w *world) { w.h.TLS.Suites[tlswire.TLS12] = []uint16{gcm, dheGCM}; w.h.TLS.DHBits = 1024 }},
 			{"1536 bits", medium_, func(w *world) { w.h.TLS.Suites[tlswire.TLS12] = []uint16{gcm, dheGCM}; w.h.TLS.DHBits = 1536 }},
 		},
-		miss: []example{{"2048 bits", 0, func(w *world) { w.h.TLS.Suites[tlswire.TLS12] = []uint16{gcm, dheGCM}; w.h.TLS.DHBits = 2048 }}},
+		miss: []example{
+			{"2048 bits", 0, func(w *world) { w.h.TLS.Suites[tlswire.TLS12] = []uint16{gcm, dheGCM}; w.h.TLS.DHBits = 2048 }},
+			{"not a prime, which is worse", 0, func(w *world) { w.dh(ffdhe2048, 2); w.h.TLS.DHBits = 2047 }},
+		},
 	},
 	"cipher.unsafe-dh": {
 		hit: []example{
 			{"not a safe prime", low_, func(w *world) { w.dh(rfc5114, 0) }},
 			{"not a prime", high_, func(w *world) { w.dh(ffdhe2048, 2) }},
+			{"not a prime and 2047 bits", high_, func(w *world) { w.dh(ffdhe2048, 2); w.h.TLS.DHBits = 2047 }},
 		},
 		miss: []example{{"RFC 7919", 0, func(w *world) { w.dh(ffdhe2048, 0) }}},
 	},
