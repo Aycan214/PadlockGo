@@ -270,6 +270,18 @@ func TestServerWithoutTLSIsListed(t *testing.T) {
 	}
 }
 
+// Two servers with the same reason share a paragraph, but are two.
+func TestHTMLCountsWhatIsMissing(t *testing.T) {
+	r := sample()
+	r.Coverage.NotChecked = nil
+	for _, h := range []string{"a.example.com", "b.example.com"} {
+		r.Coverage.NotChecked = append(r.Coverage.NotChecked, scanner.NotChecked{Host: h, Status: "unreachable", Reason: "no answer", Fix: "Start it.", Counts: true})
+	}
+	if out := render(t, "html", r, noGates); !strings.Contains(out, "Not checked (2)") {
+		t.Error("the heading does not count both servers")
+	}
+}
+
 // On a narrow terminal the issuer gives way, not the name of the server.
 func TestServerNamesStayWhole(t *testing.T) {
 	r := sample()

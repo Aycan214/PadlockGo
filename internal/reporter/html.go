@@ -64,6 +64,7 @@ type htmlData struct {
 	Sources       string
 	Notes         []string
 	Missing       []Missing
+	MissingCount  int
 	Servers       []Server
 	ManyHosts     bool // say in every closed row which server it is about
 	Days          []Day
@@ -133,6 +134,7 @@ func RenderHTML(rep *scanner.Report, gates scanner.Gates) ([]byte, error) {
 		Sources:      SourcesText(rep),
 		Notes:        rep.Notes,
 		Missing:      NotChecked(rep),
+		MissingCount: len(rep.Coverage.NotChecked),
 		Servers:      Servers(rep),
 		Days:         Calendar(rep),
 		Accepted:     rep.Accepted,
@@ -465,7 +467,7 @@ const htmlTemplate = `<!DOCTYPE html>
   {{end}}
   {{if .Missing}}
   <div class="card">
-    <h2>{{t "Not checked"}} ({{len .Missing}})</h2>
+    <h2>{{t "Not checked"}} ({{.MissingCount}})</h2>
     <ul style="list-style:none; margin-top:10px">{{range .Missing}}<li style="margin:10px 0"><b>{{join .Where}}</b><br>{{.Reason}}. <span class="muted">{{.Fix}}</span></li>{{end}}</ul>
   </div>
   {{end}}
