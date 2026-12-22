@@ -125,8 +125,19 @@ Internal servers, mail and databases work too:
 
 ```sh
 certgate https://intranet.corp:8443 --ca-file corp-ca.pem
-certgate smtp://mail.example.com postgres://db.example.com
+certgate smtp://mail.example.com imaps://mail.example.com postgres://db.example.com
+certgate ldap://dc.corp rdp://office.corp xmpp://chat.example.com --ca-file corp-ca.pem
 ```
+
+Protocols: `smtp`, `submission`, `lmtp`, `imap`, `pop3`, `sieve`, `nntp`, `ftp`,
+`ldap`, `xmpp`, `xmpp-server`, `rdp` and `postgres` start in plain text and switch
+to TLS; a server that can't is a finding. `smtps`, `imaps`, `pop3s`, `ldaps`,
+`ftps` and `tls://host:port` use TLS from the start.
+
+MySQL and MariaDB are left out on purpose. They block an address after 100
+connections without a login, and a daily check would add to that count, for your
+applications behind the same address as well. Check the server's certificate file
+instead: `certgate server-cert.pem`.
 
 ## Config
 
