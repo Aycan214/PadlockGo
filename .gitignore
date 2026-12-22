@@ -12,7 +12,6 @@ dist/
 coverage.out
 
 # Local settings
-.claude/
 .env
 .env.*
 .vscode/
