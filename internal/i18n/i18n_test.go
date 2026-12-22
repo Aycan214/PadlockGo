@@ -28,9 +28,7 @@ var (
 // looks up through a variable.
 func uiTexts(t *testing.T) []string {
 	t.Helper()
-	out := []string{reporter.Disclaimer, "default", "entered by hand", "password", "small", "large", "huge",
-		"certgate could not see the whole picture here (for example the table's size). Check it by hand first; don't hand it to an agent to fix blindly.",
-		"No issues found.", "No issues found in what was checked."}
+	out := []string{reporter.Disclaimer, "No issues found.", "No issues found in what was checked."}
 	for _, s := range scanner.AllSeverities {
 		out = append(out, s.String(), strings.ToUpper(s.String()))
 	}
@@ -58,9 +56,7 @@ func uiTexts(t *testing.T) []string {
 			pkg, _ := sel.X.(*ast.Ident)
 			text := call.Args[0]
 			switch {
-			case pkg != nil && pkg.Name == "i18n" && (sel.Sel.Name == "T" || sel.Sel.Name == "Tf"):
-			case sel.Sel.Name == "note" && len(call.Args) > 1: // ignore.File.note translates its format
-				text = call.Args[1]
+			case pkg != nil && pkg.Name == "i18n" && (sel.Sel.Name == "T" || sel.Sel.Name == "Tf" || sel.Sel.Name == "N"):
 			default:
 				return true
 			}

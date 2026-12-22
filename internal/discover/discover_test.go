@@ -18,7 +18,7 @@ const crtshBody = `[
 func client(crtsh, spotter http.HandlerFunc) (*Client, func()) {
 	a, b := httptest.NewServer(crtsh), httptest.NewServer(spotter)
 	c := New("test")
-	c.Token, c.CrtSh, c.CertSpotter, c.Pause = "", a.URL+"/", b.URL+"/v1", time.Millisecond
+	c.Token, c.CrtSh, c.CertSpotter, c.Pause, c.Patience = "", a.URL+"/", b.URL+"/v1", time.Millisecond, 5*time.Second
 	return c, func() { a.Close(); b.Close() }
 }
 
@@ -69,6 +69,54 @@ func TestSecondService(t *testing.T) {
 	r := c.Domain(context.Background(), "example.com", time.Now())
 	if !r.OK() || !slices.Equal(r.Hosts, []string{"a.example.com", "b.example.com"}) || len(r.Sources) != 2 || r.Sources[0].Status != "failed" || !strings.Contains(r.Sources[0].Note, "502") {
 		t.Errorf("%+v", r)
+	}
+}
+
+// crt.sh often accepts the question and never answers.
+func TestSilentService(t *testing.T) {
+	hold := make(chan struct{})
+	c, done := client(func(_ http.ResponseWriter, r *http.Request) {
+		select {
+		case <-hold:
+		case <-r.Context().Done():
+		}
+	}, spotterPages(t, ""))
+	defer done()
+	defer close(hold)
+	c.Patience = 50 * time.Millisecond
+	start := time.Now()
+	r := c.Domain(context.Background(), "example.com", time.Now())
+	if !r.OK() || len(r.Hosts) != 2 || time.Since(start) > 5*time.Second {
+		t.Errorf("%s %+v", time.Since(start), r)
+	}
+	if len(r.Sources) != 2 || r.Sources[1].Status != "failed" || !strings.Contains(r.Sources[1].Note, "no answer within") {
+		t.Errorf("%+v", r.Sources)
+	}
+}
+
+// crt.sh gets a second chance when the other service fails too.
+func TestSecondTry(t *testing.T) {
+	n := 0
+	c, done := client(func(w http.ResponseWriter, _ *http.Request) {
+		if n++; n == 1 {
+			w.WriteHeader(502)
+			return
+		}
+		fmt.Fprint(w, crtshBody)
+	}, status(429))
+	defer done()
+	if r := c.Domain(context.Background(), "example.com", time.Now()); !r.OK() || len(r.Sources) != 2 || r.Sources[0].Status != "ok" {
+		t.Errorf("%+v", r.Sources)
+	}
+}
+
+func TestInterrupted(t *testing.T) {
+	c, done := client(status(502), status(502))
+	defer done()
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if r := c.Domain(ctx, "example.com", time.Now()); r.OK() {
+		t.Errorf("%+v", r.Sources)
 	}
 }
 

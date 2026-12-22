@@ -9,12 +9,12 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"slices"
 	"strings"
 	"time"
 
 	"github.com/Aycan214/certgate/internal/facts"
+	"github.com/Aycan214/certgate/internal/i18n"
 	"github.com/Aycan214/certgate/internal/netguard"
 )
 
@@ -54,14 +54,14 @@ func Service(c *x509.Certificate) string {
 func Check(ctx context.Context, get Getter, c *x509.Certificate) facts.Window {
 	base := Service(c)
 	if base == "" || len(c.AuthorityKeyId) == 0 {
-		return facts.Window{Note: "the CA publishes no renewal window"}
+		return facts.Window{Note: i18n.T("the CA publishes no renewal window")}
 	}
 	raw, err := get(ctx, base+"/"+ID(c), 64<<10)
 	if err != nil {
 		var st *netguard.StatusError
 		if errors.As(err, &st) && st.Code == 404 {
 			// Issued without ACME: the CA has nothing to say about it.
-			return facts.Window{Note: "the CA has no renewal window for this certificate"}
+			return facts.Window{Note: i18n.T("the CA has no renewal window for this certificate")}
 		}
 		return facts.Window{State: facts.Unknown, Note: err.Error()}
 	}
@@ -73,11 +73,11 @@ func Check(ctx context.Context, get Getter, c *x509.Certificate) facts.Window {
 		ExplanationURL string `json:"explanationURL"`
 	}
 	if err := json.Unmarshal(raw, &ans); err != nil {
-		return facts.Window{State: facts.Unknown, Note: "the CA's answer could not be read"}
+		return facts.Window{State: facts.Unknown, Note: i18n.T("the CA's answer could not be read")}
 	}
 	w := ans.SuggestedWindow
 	if w.Start.IsZero() || !w.End.After(w.Start) {
-		return facts.Window{State: facts.Unknown, Note: fmt.Sprintf("the CA sent no usable window (%s – %s)", w.Start, w.End)}
+		return facts.Window{State: facts.Unknown, Note: i18n.Tf("the CA sent no usable window (%s – %s)", w.Start, w.End)}
 	}
 	return facts.Window{State: facts.Yes, Start: w.Start, End: w.End, ExplanationURL: ans.ExplanationURL}
 }

@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/Aycan214/certgate/internal/facts"
+	"github.com/Aycan214/certgate/internal/i18n"
 	"github.com/Aycan214/certgate/internal/tlswire"
 )
 
@@ -73,7 +74,7 @@ func (s *session) control(ctx context.Context) bool {
 // Unknown.
 func (s *session) offer(ctx context.Context, h tlswire.Hello) (r tlswire.Reply, state facts.State, reason string) {
 	if int(s.conns.Load()) >= s.MaxConns {
-		return r, facts.Unknown, "certgate stopped after its limit of connections to one server"
+		return r, facts.Unknown, i18n.T("certgate stopped after its limit of connections to one server")
 	}
 	for try := range 2 {
 		if ctx.Err() != nil {
@@ -107,13 +108,13 @@ func (s *session) offer(ctx context.Context, h tlswire.Hello) (r tlswire.Reply, 
 			s.mu.Unlock()
 			return r, facts.No, ""
 		}
-		reason = "the server stopped answering while it was being checked"
+		reason = i18n.T("the server stopped answering while it was being checked")
 	}
 	switch {
 	case errors.Is(context.Cause(ctx), errSlow):
-		reason = errSlow.Error()
+		reason = i18n.T(errSlow.Error())
 	case ctx.Err() != nil:
-		reason = "the run was interrupted"
+		reason = i18n.T("the run was interrupted")
 	}
 	return r, facts.Unknown, reason
 }
@@ -175,7 +176,7 @@ func (s *session) modern(ctx context.Context) {
 		doneGroups = doneGroups || len(groups) == 0
 		if !fresh {
 			// It named something that was not offered; asking on would loop.
-			s.gap("TLS 1.3 groups", "the server does not follow the TLS 1.3 negotiation")
+			s.gap(i18n.T("TLS 1.3 groups"), i18n.T("the server does not follow the TLS 1.3 negotiation"))
 			break
 		}
 	}
@@ -247,12 +248,12 @@ func (s *session) enumerate(ctx context.Context, version uint16, found, rest []u
 		r, state, reason := s.offer(ctx, h)
 		switch {
 		case state == facts.Unknown:
-			s.gap(tlswire.VersionName(version)+" ciphers", reason)
+			s.gap(i18n.Tf("%s ciphers", tlswire.VersionName(version)), reason)
 			return found
 		case state == facts.No, r.Version != version:
 			return found
 		case !slices.Contains(rest, r.Suite):
-			s.gap(tlswire.VersionName(version)+" ciphers", "the server picks ciphers that were not offered")
+			s.gap(i18n.Tf("%s ciphers", tlswire.VersionName(version)), i18n.T("the server picks ciphers that were not offered"))
 			return found
 		}
 		s.note(r)

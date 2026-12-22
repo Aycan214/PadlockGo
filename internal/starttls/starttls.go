@@ -8,6 +8,8 @@ import (
 	"io"
 	"net"
 	"strings"
+
+	"github.com/Aycan214/certgate/internal/i18n"
 )
 
 // Ports are the usual ports per scheme.
@@ -23,7 +25,7 @@ func Needed(scheme string) bool {
 }
 
 // ErrNotOffered means that the server speaks the protocol but has no TLS.
-var ErrNotOffered = errors.New("the server does not offer STARTTLS")
+var ErrNotOffered = errors.New(i18n.N("the server does not offer STARTTLS"))
 
 // maxLine and maxLines bound what an unknown server may send before TLS.
 const (
@@ -71,7 +73,7 @@ func Start(conn net.Conn, scheme string) error {
 				return c.clean()
 			}
 		}
-		return errors.New("the server never answered STARTTLS")
+		return errors.New(i18n.T("the server never answered STARTTLS"))
 	case "pop3":
 		if _, err := c.pop(""); err != nil {
 			return err
@@ -100,10 +102,10 @@ func Start(conn net.Conn, scheme string) error {
 		case 'N':
 			return ErrNotOffered
 		default:
-			return fmt.Errorf("not a PostgreSQL server (it answered %q)", b[0])
+			return fmt.Errorf(i18n.T("not a PostgreSQL server (it answered %q)"), b[0])
 		}
 	default:
-		return fmt.Errorf("unknown protocol %q", scheme)
+		return fmt.Errorf(i18n.T("unknown protocol %q"), scheme)
 	}
 	return c.clean()
 }
@@ -116,7 +118,7 @@ type talk struct {
 // refusal is an answer with another code than the one that was expected.
 type refusal struct{ line string }
 
-func (r refusal) Error() string { return fmt.Sprintf("the server answered %q", r.line) }
+func (r refusal) Error() string { return i18n.Tf("the server answered %q", r.line) }
 
 func unexpected(line string) error {
 	if len(line) > 80 {
@@ -143,7 +145,7 @@ func (c *talk) line() (string, error) {
 	b, err := c.r.ReadSlice('\n')
 	if err != nil {
 		if errors.Is(err, bufio.ErrBufferFull) {
-			return "", errors.New("the server sent a line that is too long")
+			return "", errors.New(i18n.T("the server sent a line that is too long"))
 		}
 		return "", err
 	}
@@ -170,7 +172,7 @@ func (c *talk) reply(code string) ([]string, error) {
 			return lines, nil
 		}
 	}
-	return nil, errors.New("the server's answer never ends")
+	return nil, errors.New(i18n.T("the server's answer never ends"))
 }
 
 func (c *talk) ask(cmd, code string) ([]string, error) {
@@ -200,7 +202,7 @@ func (c *talk) pop(cmd string) (string, error) {
 // handshake would otherwise be lost, and could be an injection.
 func (c *talk) clean() error {
 	if c.r.Buffered() > 0 {
-		return errors.New("the server sent data before the TLS handshake")
+		return errors.New(i18n.T("the server sent data before the TLS handshake"))
 	}
 	return nil
 }

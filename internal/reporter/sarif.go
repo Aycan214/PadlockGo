@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Aycan214/certgate/internal/i18n"
 	"github.com/Aycan214/certgate/internal/scanner"
 	"github.com/Aycan214/certgate/internal/version"
 )
@@ -156,7 +157,7 @@ func RenderSARIF(rep *scanner.Report) ([]byte, error) {
 		if f.NeedsReview() {
 			// Unverified: a note, so code scanning doesn't block on it.
 			level = "note"
-			msg += ". " + reviewNote
+			msg += ". " + i18n.T(reviewNote)
 			props["security-severity"] = "0.0"
 		}
 		results = append(results, sarifResult{

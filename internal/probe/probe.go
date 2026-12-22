@@ -10,7 +10,6 @@ import (
 	"crypto/tls"
 	"crypto/x509"
 	"errors"
-	"fmt"
 	"io"
 	"net"
 	"net/netip"
@@ -23,6 +22,7 @@ import (
 	"time"
 
 	"github.com/Aycan214/certgate/internal/facts"
+	"github.com/Aycan214/certgate/internal/i18n"
 	"github.com/Aycan214/certgate/internal/starttls"
 	"github.com/Aycan214/certgate/internal/tlswire"
 )
@@ -36,6 +36,9 @@ type Prober struct {
 	Budget time.Duration
 	// PerHost is how many connections to one endpoint are open at a time.
 	PerHost int
+	// PerAddress is how many endpoints at the same address are examined at a
+	// time: often all names of a company lead to one server.
+	PerAddress int
 	// MaxConns ends the questions to an endpoint that accepts everything.
 	MaxConns int
 	// MaxAddrs is how many addresses of a name are compared.
@@ -46,12 +49,35 @@ type Prober struct {
 	Lookup func(ctx context.Context, host string) ([]netip.Addr, error)
 	// HaveIPv6 says whether this machine can reach IPv6 addresses.
 	HaveIPv6 bool
+
+	mu   sync.Mutex
+	busy map[netip.Addr]chan struct{}
+}
+
+// turn waits until addr is free enough for one more endpoint.
+func (p *Prober) turn(ctx context.Context, addr netip.Addr) (done func(), err error) {
+	p.mu.Lock()
+	if p.busy == nil {
+		p.busy = map[netip.Addr]chan struct{}{}
+	}
+	slots := p.busy[addr]
+	if slots == nil {
+		slots = make(chan struct{}, max(1, p.PerAddress))
+		p.busy[addr] = slots
+	}
+	p.mu.Unlock()
+	select {
+	case slots <- struct{}{}:
+		return func() { <-slots }, nil
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
 }
 
 // New returns a Prober with the default limits.
 func New(timeout time.Duration, userAgent string) *Prober {
 	return &Prober{
-		Timeout: timeout, Budget: 6 * timeout, UserAgent: userAgent, PerHost: 2, MaxConns: 150, MaxAddrs: 8, PlainPort: 80,
+		Timeout: timeout, Budget: 6 * timeout, UserAgent: userAgent, PerHost: 2, PerAddress: 2, MaxConns: 150, MaxAddrs: 8, PlainPort: 80,
 		Lookup: func(ctx context.Context, host string) ([]netip.Addr, error) {
 			return net.DefaultResolver.LookupNetIP(ctx, "ip", host)
 		},
@@ -70,7 +96,7 @@ func haveIPv6() bool {
 	return ok && addr.IP.IsGlobalUnicast() && !addr.IP.IsPrivate()
 }
 
-var errSlow = errors.New("the server answers too slowly, so certgate stopped asking")
+var errSlow = errors.New(i18n.N("the server answers too slowly, so certgate stopped asking"))
 
 // session is the check of one endpoint.
 type session struct {
@@ -105,13 +131,20 @@ func (p *Prober) Endpoint(ctx context.Context, t facts.Target) *facts.Endpoint {
 		e.Addresses = append(e.Addresses, a)
 	}
 	if len(e.Addresses) == 0 {
-		e.Status, e.Reason = facts.StatusFailed, "it only has IPv6 addresses and this machine has no IPv6"
+		e.Status, e.Reason = facts.StatusFailed, i18n.T("it only has IPv6 addresses and this machine has no IPv6")
 		return e
 	}
 	if len(e.Addresses) > p.MaxAddrs {
 		e.SkippedAddresses = append(e.SkippedAddresses, e.Addresses[p.MaxAddrs:]...)
 		e.Addresses = e.Addresses[:p.MaxAddrs]
 	}
+
+	done, err := p.turn(ctx, e.Addresses[0])
+	if err != nil {
+		e.Status, e.Reason = facts.StatusFailed, i18n.T("the run was interrupted")
+		return e
+	}
+	defer done()
 
 	s := &session{Prober: p, target: t, slots: make(chan struct{}, p.PerHost), tls: &facts.TLS{Versions: map[uint16]facts.State{}, Suites: map[uint16][]uint16{}}}
 	defer func() {
@@ -157,7 +190,7 @@ func (p *Prober) Endpoint(ctx context.Context, t facts.Target) *facts.Endpoint {
 	wg.Go(func() { s.legacy(limited) })
 	wg.Wait()
 	if s.drops > 0 && ctx.Err() == nil && !s.control(ctx) {
-		s.gap("TLS versions and ciphers", "the server stopped answering while it was being checked, so a dropped connection may not have been a refusal")
+		s.gap(i18n.T("TLS versions and ciphers"), i18n.T("the server stopped answering while it was being checked, so a dropped connection may not have been a refusal"))
 	}
 
 	others := make([]facts.Server, len(e.Addresses)-examined-1)
@@ -201,12 +234,12 @@ func (p *Prober) resolve(ctx context.Context, host string) ([]netip.Addr, error)
 func dnsFailure(err error) (facts.Status, string) {
 	var de *net.DNSError
 	if errors.As(err, &de) && de.IsNotFound {
-		return facts.StatusNoDNS, "the name has no address in DNS"
+		return facts.StatusNoDNS, i18n.T("the name has no address in DNS")
 	}
 	if errors.As(err, &de) && de.IsTimeout || errors.Is(err, context.DeadlineExceeded) {
-		return facts.StatusFailed, "the DNS lookup timed out"
+		return facts.StatusFailed, i18n.T("the DNS lookup timed out")
 	}
-	return facts.StatusFailed, "the DNS lookup failed: " + err.Error()
+	return facts.StatusFailed, i18n.Tf("the DNS lookup failed: %s", err)
 }
 
 // verdict sums up addresses of which none could be examined.
@@ -424,13 +457,13 @@ func (s *session) first(ctx context.Context) (srv facts.Server, web *facts.Web, 
 	}
 	switch last.Outcome {
 	case tlswire.NotTLS:
-		srv.Err = fmt.Sprintf("the server answers, but not with TLS (it sent %q)", last.Plain)
+		srv.Err = i18n.Tf("the server answers, but not with TLS (it sent %q)", last.Plain)
 	case tlswire.Refused:
-		srv.Err = "the server refuses every TLS version (" + tlswire.AlertName(last.Alert) + ")"
+		srv.Err = i18n.Tf("the server refuses every TLS version (%s)", tlswire.AlertName(last.Alert))
 	case tlswire.Silent:
-		srv.Err, srv.Down = "the port is open, but the server never answers a TLS handshake", true
+		srv.Err, srv.Down = i18n.T("the port is open, but the server never answers a TLS handshake"), true
 	default:
-		srv.Err = "the server closes the connection at the start of the TLS handshake"
+		srv.Err = i18n.T("the server closes the connection at the start of the TLS handshake")
 	}
 	return srv, web, false
 }
@@ -492,18 +525,23 @@ func isRefused(err error) bool {
 	return errors.Is(err, syscall.ECONNREFUSED) || strings.Contains(err.Error(), "refused")
 }
 
+var (
+	refused  = i18n.N("the connection was refused; nothing listens on this port")
+	timedOut = i18n.N("the connection timed out")
+)
+
 // dialError says in plain words why there is no connection.
 func dialError(err error) string {
 	var ne net.Error
 	switch {
 	case isRefused(err):
-		return "the connection was refused; nothing listens on this port"
+		return i18n.T(refused)
 	case errors.As(err, &ne) && ne.Timeout(), errors.Is(err, context.DeadlineExceeded):
-		return "the connection timed out"
+		return i18n.T(timedOut)
 	case errors.Is(err, context.Canceled):
-		return "the run was interrupted"
+		return i18n.T("the run was interrupted")
 	case errors.Is(err, syscall.ENETUNREACH), errors.Is(err, syscall.EHOSTUNREACH), strings.Contains(err.Error(), "unreachable"):
-		return "there is no route to this address"
+		return i18n.T("there is no route to this address")
 	}
 	var oe *net.OpError
 	if errors.As(err, &oe) && oe.Err != nil {
@@ -518,11 +556,11 @@ func tlsError(err error) string {
 		return ""
 	}
 	if errors.Is(err, io.EOF) {
-		return "the server closed the connection during the handshake"
+		return i18n.T("the server closed the connection during the handshake")
 	}
 	var ne net.Error
 	if errors.As(err, &ne) && ne.Timeout() || errors.Is(err, context.DeadlineExceeded) {
-		return "the server did not finish the handshake in time"
+		return i18n.T("the server did not finish the handshake in time")
 	}
 	return strings.TrimPrefix(strings.TrimPrefix(err.Error(), "remote error: "), "tls: ")
 }

@@ -23,7 +23,7 @@ type TerminalOptions struct {
 const Disclaimer = "certgate looks at certificates, TLS settings and HTTPS from the outside; it does not look for security holes in your application."
 
 // reviewNote is shown next to findings that need review.
-const reviewNote = "certgate could not see the whole picture here. Check it by hand first; don't hand it to an agent to fix blindly."
+var reviewNote = i18n.N("certgate could not see the whole picture here. Check it by hand first; don't hand it to an agent to fix blindly.")
 
 // RenderTerminal writes the styled report to w.
 func RenderTerminal(w io.Writer, st theme.Styles, rep *scanner.Report, gates scanner.Gates, opts TerminalOptions) {

@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/Aycan214/certgate/internal/facts"
+	"github.com/Aycan214/certgate/internal/i18n"
 	"github.com/Aycan214/certgate/internal/netguard"
 )
 
@@ -32,7 +33,7 @@ func (s *session) secure(ctx context.Context, web *facts.Web, c *tls.Conn) {
 // plain follows http://host/. Port 80 only means something for port 443.
 func (s *session) plain(ctx context.Context, web *facts.Web) {
 	if s.target.Port != 443 && s.PlainPort == 80 {
-		web.Note = "the HTTPS port is not 443, so there is no port 80 to redirect from"
+		web.Note = i18n.T("the HTTPS port is not 443, so there is no port 80 to redirect from")
 		return
 	}
 	hops := s.follow(ctx, "http://"+s.hostPort("http", s.PlainPort)+"/", nil)
@@ -40,7 +41,7 @@ func (s *session) plain(ctx context.Context, web *facts.Web) {
 	if hops[0].Err != "" {
 		web.PlainState = facts.Unknown
 		web.Note = hops[0].Err
-		if strings.Contains(hops[0].Err, "refused") || strings.Contains(hops[0].Err, "timed out") {
+		if hops[0].Err == i18n.T(refused) || hops[0].Err == i18n.T(timedOut) {
 			web.PlainState = facts.No // nothing there: nothing to redirect
 		}
 	}
@@ -70,7 +71,7 @@ func (s *session) get(ctx context.Context, raw string, c net.Conn) facts.Hop {
 	hop := facts.Hop{URL: raw}
 	u, err := url.Parse(raw)
 	if err != nil {
-		hop.Err = "the redirect is not a valid address"
+		hop.Err = i18n.T("the redirect is not a valid address")
 		return hop
 	}
 	if c == nil {
@@ -82,7 +83,7 @@ func (s *session) get(ctx context.Context, raw string, c net.Conn) facts.Hop {
 	defer c.Close()
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, raw, nil)
 	if err != nil {
-		hop.Err = "the redirect is not a valid address"
+		hop.Err = i18n.T("the redirect is not a valid address")
 		return hop
 	}
 	req.Header.Set("User-Agent", s.UserAgent)
@@ -117,7 +118,7 @@ func (s *session) get(ctx context.Context, raw string, c net.Conn) facts.Hop {
 // itself is on a private network.
 func (s *session) open(ctx context.Context, u *url.URL) (net.Conn, error) {
 	if u.Scheme != "http" && u.Scheme != "https" {
-		return nil, errors.New("the redirect does not lead to a website")
+		return nil, errors.New(i18n.T("the redirect does not lead to a website"))
 	}
 	port := u.Port()
 	if port == "" {
@@ -152,7 +153,7 @@ func (s *session) open(ctx context.Context, u *url.URL) (net.Conn, error) {
 	tc := tls.Client(c, cfg)
 	if err := tc.HandshakeContext(ctx); err != nil {
 		c.Close()
-		return nil, errors.New("TLS failed: " + tlsError(err))
+		return nil, errors.New(i18n.Tf("TLS failed: %s", tlsError(err)))
 	}
 	return tc, nil
 }
@@ -160,13 +161,13 @@ func (s *session) open(ctx context.Context, u *url.URL) (net.Conn, error) {
 func webError(err error) string {
 	var ne net.Error
 	if errors.As(err, &ne) && ne.Timeout() {
-		return "no HTTP answer in time"
+		return i18n.T("no HTTP answer in time")
 	}
 	if errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) {
-		return "the server closed the connection without an HTTP answer"
+		return i18n.T("the server closed the connection without an HTTP answer")
 	}
 	if strings.Contains(err.Error(), "malformed HTTP") {
-		return "the answer is not HTTP"
+		return i18n.T("the answer is not HTTP")
 	}
 	return tlsError(err)
 }

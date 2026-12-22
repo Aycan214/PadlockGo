@@ -14,10 +14,12 @@ import (
 	"net/url"
 	"syscall"
 	"time"
+
+	"github.com/Aycan214/certgate/internal/i18n"
 )
 
 // ErrPrivate is returned for an address that is not on the public internet.
-var ErrPrivate = errors.New("the address is not on the public internet, so certgate does not fetch it")
+var ErrPrivate = errors.New(i18n.N("the address is not on the public internet, so certgate does not fetch it"))
 
 var reserved = func() []netip.Prefix {
 	var out []netip.Prefix
@@ -79,7 +81,7 @@ func NewFetcher(timeout time.Duration, userAgent string) *Fetcher {
 		},
 		CheckRedirect: func(req *http.Request, via []*http.Request) error {
 			if len(via) >= 3 {
-				return errors.New("too many redirects")
+				return errors.New(i18n.T("too many redirects"))
 			}
 			return allowed(req.URL)
 		},
@@ -88,7 +90,7 @@ func NewFetcher(timeout time.Duration, userAgent string) *Fetcher {
 
 func allowed(u *url.URL) error {
 	if u.Scheme != "http" && u.Scheme != "https" {
-		return fmt.Errorf("certgate does not fetch %s addresses", u.Scheme)
+		return fmt.Errorf(i18n.T("certgate does not fetch %s addresses"), u.Scheme)
 	}
 	return nil
 }
@@ -124,7 +126,7 @@ func (f *Fetcher) Get(ctx context.Context, raw string, limit int64) ([]byte, htt
 		return nil, resp.Header, err
 	}
 	if int64(len(b)) > limit {
-		return nil, resp.Header, fmt.Errorf("the answer is larger than %d MB", limit>>20)
+		return nil, resp.Header, fmt.Errorf(i18n.T("the answer is larger than %d MB"), limit>>20)
 	}
 	return b, resp.Header, nil
 }

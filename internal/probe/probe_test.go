@@ -11,6 +11,7 @@ import (
 	"net/netip"
 	"slices"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -126,6 +127,33 @@ func TestHealthyServer(t *testing.T) {
 		t.Errorf("%d connections at a time", most.Load())
 	}
 	t.Logf("%d connections", e.Connections)
+}
+
+// Thirty names on one server are the rule for small companies. The server must
+// not get the connections of all of them at once.
+func TestManyNamesOnOneServer(t *testing.T) {
+	var open, most atomic.Int32
+	g, port := website(t, config(host), func(http.ResponseWriter, *http.Request) {}, nil)
+	g.do = func(int, net.Conn) bool {
+		n := open.Add(1)
+		for m := most.Load(); n > m && !most.CompareAndSwap(m, n); m = most.Load() {
+		}
+		return false
+	}
+	g.Listener = closing{g.Listener, func() { open.Add(-1) }}
+	p := prober()
+	var wg sync.WaitGroup
+	for range 8 {
+		wg.Go(func() {
+			if e := p.Endpoint(context.Background(), target(port)); e.Status != facts.StatusOK || len(e.Gaps) > 0 {
+				t.Errorf("%s %v", e.Status, e.Gaps)
+			}
+		})
+	}
+	wg.Wait()
+	if most.Load() > 4 {
+		t.Errorf("%d connections at a time", most.Load())
+	}
 }
 
 type closing struct {

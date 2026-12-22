@@ -19,6 +19,7 @@ import (
 	"golang.org/x/net/idna"
 
 	"github.com/Aycan214/certgate/internal/facts"
+	"github.com/Aycan214/certgate/internal/i18n"
 )
 
 // Source is one service that was asked.
@@ -53,43 +54,114 @@ type Client struct {
 	Token string
 	// CrtSh and CertSpotter are the addresses, changed in tests.
 	CrtSh, CertSpotter string
-	Pause              time.Duration
+	// Pause is before the second try, Patience how long crt.sh may be silent
+	// before Cert Spotter is asked too.
+	Pause, Patience time.Duration
 }
 
 // New returns a client that reads the token from the environment.
 func New(userAgent string) *Client {
 	return &Client{
-		HTTP: &http.Client{Timeout: 60 * time.Second}, UserAgent: userAgent, Token: os.Getenv("CERTGATE_CERTSPOTTER_TOKEN"),
-		CrtSh: "https://crt.sh/", CertSpotter: "https://api.certspotter.com/v1/issuances", Pause: 5 * time.Second,
+		HTTP: &http.Client{Timeout: 45 * time.Second}, UserAgent: userAgent, Token: os.Getenv("CERTGATE_CERTSPOTTER_TOKEN"),
+		CrtSh: "https://crt.sh/", CertSpotter: "https://api.certspotter.com/v1/issuances", Pause: 5 * time.Second, Patience: 10 * time.Second,
 	}
 }
 
-const maxAnswer = 50 << 20
+const (
+	maxAnswer   = 50 << 20
+	crtSh       = "crt.sh"
+	certSpotter = "Cert Spotter"
+)
 
-// Domain asks for domain: Cert Spotter if there is a key for it, else crt.sh,
-// else Cert Spotter's free quota.
+// answer is what one service said.
+type answer struct {
+	name string
+	list []facts.Issued
+	err  error
+}
+
+var freeQuota = i18n.N("the free quota is for personal use and evaluation; set CERTGATE_CERTSPOTTER_TOKEN for regular use")
+
+// Domain asks for domain: Cert Spotter if there is a key for it, else crt.sh.
+// crt.sh is free for everyone and often overloaded, so if it fails or stays
+// silent, Cert Spotter's free quota is asked as well and the first good answer
+// counts.
 func (c *Client) Domain(ctx context.Context, domain string, now time.Time) *Result {
 	r := &Result{}
-	try := func(name, note string, f func(context.Context, string, time.Time) ([]facts.Issued, error)) bool {
-		list, err := f(ctx, domain, now)
-		s := Source{Name: name, Status: "ok", Note: note}
-		if err != nil {
-			s.Status, s.Note = "failed", c.mask(err.Error())
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	answers := make(chan answer, 3)
+	ask := func(name string, wait time.Duration, f func(context.Context, string) ([]facts.Issued, error)) {
+		go func() {
+			select {
+			case <-time.After(wait):
+				list, err := f(ctx, domain)
+				answers <- answer{name, list, err}
+			case <-ctx.Done():
+				answers <- answer{name, nil, ctx.Err()}
+			}
+		}()
+	}
+	add := func(a answer) bool {
+		s := Source{Name: a.name, Status: "ok"}
+		if a.err != nil {
+			s.Status, s.Note = "failed", c.mask(a.err.Error())
 		} else {
-			r.Issued = list
+			r.Issued = a.list
 			r.names(domain)
 			s.Names = len(r.Hosts)
+			if a.name == certSpotter && c.Token == "" {
+				s.Note = i18n.T(freeQuota)
+			}
 		}
-		r.Sources = append(r.Sources, s)
-		return err == nil
+		i := slices.IndexFunc(r.Sources, func(o Source) bool { return o.Name == a.name })
+		if i < 0 {
+			r.Sources = append(r.Sources, s)
+		} else {
+			r.Sources[i] = s // the second try
+		}
+		return a.err == nil
 	}
-	if c.Token != "" && try("Cert Spotter", "", c.certSpotter) {
-		return r
+
+	if c.Token != "" {
+		ask(certSpotter, 0, c.certSpotter)
+		if add(<-answers) {
+			return r
+		}
 	}
-	if try("crt.sh", "", c.crtSh) || c.Token != "" {
-		return r
+	ask(crtSh, 0, c.crtSh)
+	second := c.Token != "" // whether Cert Spotter was asked
+	silent := time.After(c.Patience)
+	for open, tries := 1, 1; open > 0; {
+		select {
+		case a := <-answers:
+			open--
+			if add(a) {
+				if a.name == certSpotter && open > 0 {
+					add(answer{crtSh, nil, fmt.Errorf(i18n.T("no answer within %s, so Cert Spotter was asked"), c.Patience)})
+				}
+				return r
+			}
+			if ctx.Err() != nil {
+				return r
+			}
+			if !second {
+				second = true
+				open++
+				ask(certSpotter, 0, c.certSpotter)
+			} else if open == 0 && tries == 1 {
+				tries++
+				open++
+				ask(crtSh, c.Pause, c.crtSh)
+			}
+		case <-silent:
+			if !second {
+				second = true
+				open++
+				ask(certSpotter, 0, c.certSpotter)
+			}
+		}
 	}
-	try("Cert Spotter", "the free quota is for personal use and evaluation; set CERTGATE_CERTSPOTTER_TOKEN for regular use", c.certSpotter)
 	return r
 }
 
@@ -116,7 +188,7 @@ func (c *Client) get(ctx context.Context, u string, auth bool) ([]byte, http.Hea
 		var ue *url.Error
 		if errors.As(err, &ue) {
 			if ue.Timeout() {
-				return nil, nil, errors.New("no answer in time")
+				return nil, nil, errors.New(i18n.T("no answer in time"))
 			}
 			err = ue.Err
 		}
@@ -124,36 +196,22 @@ func (c *Client) get(ctx context.Context, u string, auth bool) ([]byte, http.Hea
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode == http.StatusTooManyRequests {
-		return nil, resp.Header, errors.New("it limits the number of requests (HTTP 429)")
+		return nil, resp.Header, errors.New(i18n.T("it limits the number of requests (HTTP 429)"))
 	}
 	if resp.StatusCode != http.StatusOK {
-		return nil, resp.Header, fmt.Errorf("it answered HTTP %d", resp.StatusCode)
+		return nil, resp.Header, fmt.Errorf(i18n.T("it answered HTTP %d"), resp.StatusCode)
 	}
 	b, err := io.ReadAll(io.LimitReader(resp.Body, maxAnswer+1))
 	if err == nil && len(b) > maxAnswer {
-		err = errors.New("the answer is too large")
+		err = errors.New(i18n.T("the answer is too large"))
 	}
 	return b, resp.Header, err
 }
 
 // crtSh asks for certificates that have not expired. Expired ones only name
 // hosts that are gone or have a newer certificate.
-func (c *Client) crtSh(ctx context.Context, domain string, now time.Time) ([]facts.Issued, error) {
-	u := c.CrtSh + "?" + url.Values{"q": {domain}, "output": {"json"}, "exclude": {"expired"}, "deduplicate": {"Y"}}.Encode()
-	var raw []byte
-	var err error
-	for try := range 2 {
-		if try > 0 {
-			select {
-			case <-time.After(c.Pause):
-			case <-ctx.Done():
-				return nil, ctx.Err()
-			}
-		}
-		if raw, _, err = c.get(ctx, u, false); err == nil {
-			break
-		}
-	}
+func (c *Client) crtSh(ctx context.Context, domain string) ([]facts.Issued, error) {
+	raw, _, err := c.get(ctx, c.CrtSh+"?"+url.Values{"q": {domain}, "output": {"json"}, "exclude": {"expired"}, "deduplicate": {"Y"}}.Encode(), false)
 	if err != nil {
 		return nil, err
 	}
@@ -166,7 +224,7 @@ func (c *Client) crtSh(ctx context.Context, domain string, now time.Time) ([]fac
 		Serial    string `json:"serial_number"`
 	}
 	if err := json.Unmarshal(raw, &rows); err != nil {
-		return nil, errors.New("its answer could not be read")
+		return nil, errors.New(i18n.T("its answer could not be read"))
 	}
 	var out []facts.Issued
 	for _, r := range rows {
@@ -181,7 +239,7 @@ func (c *Client) crtSh(ctx context.Context, domain string, now time.Time) ([]fac
 	return out, nil
 }
 
-func (c *Client) certSpotter(ctx context.Context, domain string, now time.Time) ([]facts.Issued, error) {
+func (c *Client) certSpotter(ctx context.Context, domain string) ([]facts.Issued, error) {
 	var out []facts.Issued
 	after := ""
 	for range 50 { // pages
@@ -192,7 +250,7 @@ func (c *Client) certSpotter(ctx context.Context, domain string, now time.Time) 
 		raw, _, err := c.get(ctx, c.CertSpotter+"?"+q.Encode(), true)
 		if err != nil {
 			if len(out) > 0 {
-				return nil, fmt.Errorf("it stopped after %d certificates: %w", len(out), err)
+				return nil, fmt.Errorf(i18n.T("it stopped after %d certificates: %w"), len(out), err)
 			}
 			return nil, err
 		}
@@ -208,7 +266,7 @@ func (c *Client) certSpotter(ctx context.Context, domain string, now time.Time) 
 			Revoked   *bool     `json:"revoked"`
 		}
 		if err := json.Unmarshal(raw, &rows); err != nil {
-			return nil, errors.New("its answer could not be read")
+			return nil, errors.New(i18n.T("its answer could not be read"))
 		}
 		if len(rows) == 0 {
 			return out, nil

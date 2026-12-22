@@ -116,6 +116,10 @@ func T(s string) string {
 	return s
 }
 
+// N marks a text that is translated later, when it is shown: a constant or a
+// package variable, which exist before the language is known.
+func N(s string) string { return s }
+
 // Tf is fmt.Sprintf with a translated format.
 func Tf(format string, args ...any) string { return fmt.Sprintf(T(format), args...) }
 

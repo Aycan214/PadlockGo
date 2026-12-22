@@ -20,6 +20,7 @@ import (
 	"golang.org/x/net/dns/dnsmessage"
 
 	"github.com/Aycan214/certgate/internal/facts"
+	"github.com/Aycan214/certgate/internal/i18n"
 )
 
 const typeCAA dnsmessage.Type = 257
@@ -139,7 +140,7 @@ func (c *Client) https(ctx context.Context, server string, raw []byte) ([]byte, 
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("the DNS service answered HTTP %d", resp.StatusCode)
+		return nil, fmt.Errorf(i18n.T("the DNS service answered HTTP %d"), resp.StatusCode)
 	}
 	return io.ReadAll(io.LimitReader(resp.Body, 1<<16))
 }
@@ -209,7 +210,7 @@ func parse(b []byte) (Answer, error) {
 	case dnsmessage.RCodeNameError:
 		a.Missing = true
 	default:
-		return a, fmt.Errorf("the resolver answered %s", strings.TrimPrefix(h.RCode.String(), "RCode"))
+		return a, fmt.Errorf(i18n.T("the resolver answered %s"), strings.TrimPrefix(h.RCode.String(), "RCode"))
 	}
 	if err := p.SkipAllQuestions(); err != nil {
 		return a, err
@@ -252,7 +253,7 @@ func parse(b []byte) (Answer, error) {
 
 // ErrBadCAA is returned for a CAA record that can't be read. A CA must not
 // issue then, so it is worth reporting.
-var ErrBadCAA = errors.New("a CAA record is malformed")
+var ErrBadCAA = errors.New(i18n.N("a CAA record is malformed"))
 
 func caa(b []byte) (facts.CAA, error) {
 	if len(b) < 2 || int(b[1]) == 0 || len(b) < 2+int(b[1]) {

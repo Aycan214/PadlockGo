@@ -1,1 +1,284 @@
-{"rules":{}}
+{
+  "rules": {
+    "cert.expired": {
+      "title": "Sertifikanın süresi dolmuş",
+      "description": "Tarayıcılar tam sayfa hata gösterir, diğer programlar bağlantıyı reddeder.",
+      "remediation": "Sertifikayı yenileyin ve sunucuyu yeniden yükleyin. Yenileme otomatikse neden çalışmadığını ya da sunucunun neden hâlâ eski dosyayı kullandığını bulun."
+    },
+    "cert.not-yet-valid": {
+      "title": "Sertifika henüz geçerli değil",
+      "description": "Geçerliliği ileri bir tarihte başlıyor, bu yüzden o güne kadar her istemci reddeder.",
+      "remediation": "O güne kadar önceki sertifikayı kullanın ya da yenisini düzenletin. Sertifikayı oluşturan makinenin saatini kontrol edin."
+    },
+    "cert.name-mismatch": {
+      "title": "Sertifika başka bir ada ait",
+      "description": "Sunucunun adı sertifikada yok; tarayıcılar birinin bu siteyi taklit ediyor olabileceğini söyleyerek uyarır.",
+      "remediation": "Bu adı içeren bir sertifika alın ya da bu ada yanıt veren sanal sunucu (virtual host) ayarını düzeltin. Ad artık kullanılmıyorsa DNS'ten silin."
+    },
+    "cert.self-signed": {
+      "title": "Sertifika kendinden imzalı",
+      "description": "Arkasında hiçbir otorite yok; her istemci uyarır ya da reddeder.",
+      "remediation": "ACME ile ücretsiz bir sertifika alın (örneğin Let's Encrypt). İç sunucular için sertifikayı kendi CA'nızdan verin ve bu CA'yı --ca-file ile certgate'e tanıtın."
+    },
+    "cert.no-san": {
+      "title": "Sertifikada hiçbir sunucu adı yok",
+      "description": "Yalnızca Common Name alanı var, Subject Alternative Name yok. Tarayıcılar Common Name alanını 2017'den beri dikkate almıyor.",
+      "remediation": "Sunucu adlarını Subject Alternative Name olarak içeren yeni bir sertifika düzenletin."
+    },
+    "cert.weak-key": {
+      "title": "Zincirdeki bir anahtar çok kısa",
+      "description": "RSA 2048 veya ECDSA P-256'dan küçük anahtarlar herkese açık sertifikalarda yasaktır ve güncel istemciler bunları reddeder.",
+      "remediation": "Yeni bir anahtar üretin (ECDSA P-256 veya P-384, ya da RSA 3072) ve sertifikayı bu anahtarla yeniden düzenletin."
+    },
+    "cert.weak-signature": {
+      "title": "Sertifika SHA-1 veya MD5 ile imzalanmış",
+      "description": "Bu özetlerle atılan imzalar taklit edilebilir; tarayıcılar bunları reddeder.",
+      "remediation": "Sertifikayı yeniden düzenletin; herkese açık bütün CA'lar SHA-256 veya daha iyisiyle imzalar. Kendi CA'nız varsa imza algoritmasını değiştirin."
+    },
+    "cert.lifetime-too-long": {
+      "title": "Sertifikanın süresi izin verilenden uzun",
+      "description": "Herkese açık sertifikalar 15 Mart 2026'dan önce düzenlendiyse en çok 398 gün, sonrasında 200 gün, 15 Mart 2027'den itibaren 100 gün, 15 Mart 2029'dan itibaren 47 gün geçerli olabilir. CA, sınırı aşan sertifikayı iptal etmek zorundadır.",
+      "remediation": "CA bu sertifikayı iptal etmeden önce yenisini isteyin."
+    },
+    "cert.no-server-auth": {
+      "title": "Sertifika sunucular için düzenlenmemiş",
+      "description": "Genişletilmiş anahtar kullanımında sunucu kimlik doğrulaması yok; istemciler bir web sitesi için bunu reddeder.",
+      "remediation": "İstemci veya e-posta sertifikası gibi bir tür yerine TLS sunucu sertifikası isteyin."
+    },
+    "cert.key-mismatch": {
+      "title": "Özel anahtar bu sertifikaya ait değil",
+      "description": "Sunucu bu çiftle açılmaz ya da her TLS el sıkışması başarısız olur.",
+      "remediation": "Sertifika isteğinin (CSR) oluşturulduğu anahtarı kullanın. Kaybolduysa yeni bir anahtar üretin ve sertifikayı yeniden düzenletin."
+    },
+    "trust.untrusted": {
+      "title": "Düzenleyene hiçbir tarayıcı güvenmiyor",
+      "description": "Zincir Chrome, Firefox, Apple veya Microsoft'un güvendiği bir CA'da bitmiyor.",
+      "remediation": "Herkese açık bir CA'dan sertifika alın. Bu, kendi CA'sı olan bir iç sunucuysa o CA'yı --ca-file ile certgate'e tanıtın."
+    },
+    "trust.browser-rejects": {
+      "title": "Bazı tarayıcılar sertifikayı reddediyor",
+      "description": "Tarayıcı üreticilerinin kök listeleri birbirinden farklıdır. En az biri bu zinciri kabul etmiyor, yani ziyaretçilerin bir kısmı hata görüyor.",
+      "remediation": "Sertifikayı dört listenin de kabul ettiği bir köke bağlı olarak yeniden düzenletin ya da böyle bir kökü olan bir CA'ya geçin."
+    },
+    "trust.p256-ca": {
+      "title": "Tarayıcılar bu zinciri 15 Mart 2027'de reddedecek",
+      "description": "Zincirdeki bir CA sertifikasının anahtarı ECDSA P-256. Chrome, Edge, Firefox ve Apple, sertifika ne zaman düzenlenmiş olursa olsun böyle bir CA içeren herkese açık zincirleri artık kabul etmeyecek. Sunucunun kendi anahtarı P-256 kalabilir; önemli olan yalnızca üstündeki CA'lar.",
+      "remediation": "Sertifikayı o günden önce P-256 CA içermeyen bir zincirden yenileyin. CA'ların çoğu bunu şimdiden sunuyor; ACME kullanıyorsanız yenilemeyi zorlayın ve yeni düzenleyeni kontrol edin. Sertifikayı bir CDN yönetiyorsa düzenleyeni orada değiştirin."
+    },
+    "trust.root-leaving": {
+      "title": "Bir tarayıcı bu kökten yeni sertifika kabul etmeyecek",
+      "description": "Şu anki sertifika çalışmaya devam eder; ama belirtilen tarihten sonra düzenlenen bir sertifika ancak daha yeni bir köke bağlanıyorsa kabul edilir. CA'lar genellikle bu geçişi zamanında kendileri yapar.",
+      "remediation": "Bir sonraki yenilemeden sonra düzenleyenin değiştiğini kontrol edin. Ara sertifikayı sabitliyorsanız (pinning) ya da zinciri elle ayarlıyorsanız o zaman değiştirin."
+    },
+    "trust.incomplete-chain": {
+      "title": "Sunucu ara sertifikayı göndermiyor",
+      "description": "Masaüstü tarayıcılar eksik sertifikayı çoğu zaman kendileri bulur; ama curl, Java, Node.js, Python, Go ve birçok telefon \"unknown issuer\" (bilinmeyen düzenleyen) hatası verir.",
+      "remediation": "Zincirin tamamını ayarlayın: certbot'ta cert.pem yerine fullchain.pem kullanın; diğer CA'larda ara sertifikayı sunucu sertifikası dosyasının sonuna ekleyin."
+    },
+    "trust.expired-intermediate": {
+      "title": "Sunucu süresi dolmuş bir ara sertifika gönderiyor",
+      "description": "Zinciri sunucunun gönderdikleriyle kuran istemciler, sunucu sertifikası hâlâ geçerli olsa bile hata verir.",
+      "remediation": "Zincir dosyasını CA'nızın güncel dosyasıyla değiştirin."
+    },
+    "trust.intermediate-expires-first": {
+      "title": "Ara sertifika, sunucu sertifikasından önce bitiyor",
+      "description": "Site, kendi sertifikası geçerli göründüğü halde o gün çalışmaz hale gelir; izleme araçlarında kolayca gözden kaçar.",
+      "remediation": "Sertifikayı o günden önce yenileyin; yenisi daha yeni bir ara sertifikayla gelir. Zincir dosyasını da aynı anda güncelleyin."
+    },
+    "trust.chain-order": {
+      "title": "Sertifikalar yanlış sırada gönderiliyor",
+      "description": "Her sertifikadan sonra onu imzalayan sertifika gelmelidir. İstemcilerin çoğu sırayı kendisi düzeltir, bazı eski istemciler hata verir.",
+      "remediation": "Zincir dosyasını sıralayın: önce sunucu sertifikası, sonra onun düzenleyeni ve devamı; kök sertifika olmadan."
+    },
+    "trust.extra-certificates": {
+      "title": "Sunucu gereksiz sertifikalar gönderiyor",
+      "description": "Kök sertifika zaten her istemcide var, ilgisiz sertifikalar ise yok sayılır. Bunlar yalnızca her el sıkışmayı büyütür.",
+      "remediation": "Zincir dosyasında yalnızca sunucu sertifikasını ve ara sertifikalarını bırakın."
+    },
+    "trust.revoked": {
+      "title": "CA sertifikayı iptal etmiş",
+      "description": "Sertifika CA'nın iptal listesinde. Tarayıcılar yeni listeyi alır almaz reddeder.",
+      "remediation": "Sertifikayı hemen değiştirin. Sebep sızan bir anahtarsa yeni bir anahtar da üretin ve nasıl sızdığını bulun."
+    },
+    "trust.ct": {
+      "title": "Sertifikanın herkese açık kayıtlara girdiğinin kanıtı eksik",
+      "description": "Chrome ve Apple, herkese açık sertifikaları yalnızca Certificate Transparency kayıtlarından yeterli sayıda imzalı zaman damgası (SCT) taşıyorsa kabul eder. Bunlar olmadan ziyaretçiler hata görür.",
+      "remediation": "Sertifikayı yeniden düzenletin; herkese açık CA'lar zaman damgalarını varsayılan olarak ekler. \"Kayda geçirme\" (do not log) seçeneğinin seçilmediğinden emin olun."
+    },
+    "renewal.expires-soon": {
+      "title": "Sertifika yakında bitiyor ve yenilenmemiş",
+      "description": "Otomatik yenileme bir sertifikayı normalde ömrünün üçte biri kaldığında değiştirir. Bu sertifika o noktayı çoktan geçmiş; otomasyon büyük olasılıkla bozuk.",
+      "remediation": "Şimdi yenileyin, sonra yenileme işini kontrol edin: günlüğü, erişim bilgileri, ihtiyaç duyduğu 80 numaralı port veya DNS kaydı ve ardından sunucunun yeniden yüklenip yüklenmediği."
+    },
+    "renewal.overdue": {
+      "title": "CA'nın önerdiği yenileme aralığı geçti",
+      "description": "CA, her sertifikanın ne zaman yenilenmesini istediğini yayımlar (ACME Renewal Information). Bu aralık bitti ve sunucu hâlâ bu sertifikayı kullanıyor.",
+      "remediation": "Yenilemeyi çalıştırın ve neden yapılmadığına bakın. ARI destekleyen bir ACME istemcisi kullanın."
+    },
+    "renewal.ca-asks-replacement": {
+      "title": "CA bu sertifikanın hemen değiştirilmesini istiyor",
+      "description": "CA, yenileme aralığını olağan zamanından çok önce geçmişe taşımış. CA'lar bunu sertifikaları iptal etmeden kısa süre önce yapar.",
+      "remediation": "Bugün yenilemeyi zorlayın ve sunucuyu yeniden yükleyin."
+    },
+    "renewal.not-deployed": {
+      "title": "Yenilenmiş bir sertifika var, ama sunucu hâlâ eskisini kullanıyor",
+      "description": "Herkese açık kayıtlarda bu ad için daha yeni bir sertifika görünüyor. Yenileme çalışmış; ancak yeni dosya bu sunucuya ulaşmamış ya da sunucu yeniden yüklenmemiş.",
+      "remediation": "Yeni sertifikayı bu sunucuya kopyalayın ve sunucuyu yeniden yükleyin. Yeniden yüklemeyi yenileme işine ekleyin, örneğin certbot'un --deploy-hook seçeneğiyle."
+    },
+    "renewal.caa-blocks": {
+      "title": "CAA kaydı, bu sertifikayı düzenleyen CA'yı yasaklıyor",
+      "description": "Sertifika bugün çalışıyor; ama DNS kaydı bu CA'yı adıyla içermediği sürece CA yenilemeyi reddetmek zorunda.",
+      "remediation": "CA'yı alan adının CAA kaydına ekleyin ya da kayıtta zaten adı geçen bir CA ile yenileyin."
+    },
+    "renewal.lifetime-shrinks": {
+      "title": "Bir sonraki sertifika daha kısa süre geçerli olacak",
+      "description": "15 Mart 2027'den itibaren düzenlenen sertifikalar en çok 100 gün, 15 Mart 2029'dan itibaren yalnızca 47 gün geçerli olabilir. O zaman elle yenilemek artık yürümez.",
+      "remediation": "Sıradaki yenileme gelmeden yenilemeyi ACME ile otomatikleştirin."
+    },
+    "protocol.sslv3": {
+      "title": "SSL 3.0 hâlâ kabul ediliyor",
+      "description": "Şifrelemesi kırılabilir (POODLE) ve ağdaki bir saldırgan eski istemcileri bu sürüme düşürebilir.",
+      "remediation": "SSL 3.0'ı kapatın; yalnızca TLS 1.2 ve 1.3'e izin verin."
+    },
+    "protocol.legacy-tls": {
+      "title": "TLS 1.0 veya 1.1 hâlâ kabul ediliyor",
+      "description": "İkisi de 2021'den beri resmen kullanımdan kalktı ve hiçbir tarayıcı bunları kullanmıyor. PCI DSS gibi güvenlik denetimleri bunlar yüzünden başarısız olur.",
+      "remediation": "Yalnızca TLS 1.2 ve 1.3'e izin verin; nginx'te örneğin ssl_protocols TLSv1.2 TLSv1.3; ile. Eski bir cihaz hâlâ gerektiriyorsa o cihaza ayrı bir sunucu adı verin."
+    },
+    "protocol.legacy-only": {
+      "title": "Sunucuda tarayıcıların kabul ettiği hiçbir protokol yok",
+      "description": "Ne TLS 1.2 ne TLS 1.3 sunuyor. Güncel tarayıcılar hiç bağlanamaz.",
+      "remediation": "TLS kütüphanesini güncelleyin ya da sunucunun önüne güncel bir ters vekil (reverse proxy) koyun."
+    },
+    "protocol.no-tls13": {
+      "title": "TLS 1.3 yok",
+      "description": "TLS 1.3 daha hızlı bağlanır, zayıf seçenek bırakmaz ve kuantum bilgisayarlara dayanıklı şifreleme için gereklidir.",
+      "remediation": "TLS 1.3'ü açın; güncel bütün sunucularda ve TLS kütüphanelerinde vardır."
+    },
+    "protocol.compression": {
+      "title": "TLS sıkıştırması açık",
+      "description": "Tarayıcıya istek gönderttirebilen bir saldırgan, yanıtların boyutundan çerezleri okuyabilir (CRIME).",
+      "remediation": "TLS sıkıştırmasını kapatın ya da TLS kütüphanesini güncelleyin: güncel olanlarda bu özellik artık yok."
+    },
+    "protocol.no-secure-renegotiation": {
+      "title": "Güvenli yeniden anlaşma (renegotiation) yok",
+      "description": "Sunucu RFC 5746 bilgisini göndermiyor. Bir saldırgan oturumun başına veri sokabilir; ayrıca OpenSSL 3 istemcileri bağlanmayı reddeder.",
+      "remediation": "TLS kütüphanesini güncelleyin; 2010'dan beri her sürümde düzeltme var."
+    },
+    "cipher.broken": {
+      "title": "Kırık şifreler kabul ediliyor",
+      "description": "Sunucu, şifreleme veya kimlik doğrulama içermeyen ya da kırılabilen şifreleri (EXPORT, DES, RC2, RC4) kabul ediyor. Ağdaki bir saldırgan trafiği okuyabilir.",
+      "remediation": "Bunları şifre listesinden çıkarın. Mozilla/TLSRef \"intermediate\" listesi güvenli bir başlangıçtır."
+    },
+    "cipher.3des": {
+      "title": "3DES kabul ediliyor",
+      "description": "64 bitlik blokları uzun bağlantılarda tekrar eder ve içeriğin bir kısmını ele verebilir (Sweet32).",
+      "remediation": "3DES takımlarını şifre listesinden çıkarın; TLS 1.2 destekleyen hiçbir istemcinin bunlara ihtiyacı yok."
+    },
+    "cipher.static-rsa": {
+      "title": "İleriye dönük gizliliği olmayan anahtar değişimi kabul ediliyor",
+      "description": "Sabit anahtar değişiminde, trafiği bugün kaydeden biri sunucunun anahtarı sızdığında hepsini okuyabilir. TLS standardı buna artık izin vermiyor.",
+      "remediation": "Yalnızca ECDHE takımlarını (ve TLS 1.3'ü) sunun."
+    },
+    "cipher.weak-dh": {
+      "title": "Diffie-Hellman grubu çok küçük",
+      "description": "1024 bite kadar olan gruplar büyük bir kurum tarafından önceden kırılabilir (Logjam); en az 2048 bit gerekir.",
+      "remediation": "DHE takımlarını kapatın ve ECDHE kullanın. Daha büyük bir grup oluşturmak ancak ikinci en iyi çözümdür."
+    },
+    "cipher.dhe": {
+      "title": "Sonlu cisim Diffie-Hellman (DHE) kabul ediliyor",
+      "description": "Yavaştır, istemciler grubu denetleyemez ve TLS standardı TLS 1.2'de buna artık izin vermiyor. Tarayıcılar kullanmıyor.",
+      "remediation": "DHE takımlarını çıkarın; ECDHE, TLS 1.2 destekleyen bütün istemcileri kapsar."
+    },
+    "cipher.no-aead": {
+      "title": "TLS 1.2 yalnızca eski CBC şifrelerini sunuyor",
+      "description": "CBC takımlarının dolgu (padding) saldırılarıyla dolu bir geçmişi var (Lucky 13). Modern takımlarda (GCM, ChaCha20-Poly1305) bu sorun yok ve daha hızlılar.",
+      "remediation": "AES-GCM ve ChaCha20-Poly1305 içeren ECDHE takımlarını açın."
+    },
+    "cipher.no-post-quantum": {
+      "title": "Kuantum sonrası anahtar değişimi yok",
+      "description": "Bugün kaydedilen trafik ileride bir kuantum bilgisayarla çözülebilir. Güncel tarayıcılar şimdiden X25519MLKEM768'i tercih ediyor; bu sunucu onu sunmuyor.",
+      "remediation": "Bunu varsayılan olarak açık sunan bir TLS kütüphanesine geçin (OpenSSL 3.5, Go 1.24, BoringSSL) ve grupları kısıtlamayın ya da listeye X25519MLKEM768'i ekleyin."
+    },
+    "cipher.policy": {
+      "title": "Ayarlar seçilen kılavuzdan farklı",
+      "description": "TLSRef 6.0 kılavuzuyla karşılaştırma istediniz (--policy). Sunucu, kılavuzda olmayan bir şey sunuyor ya da kılavuzun istediği bir şey sunucuda eksik.",
+      "remediation": "Sunucunun protokol, şifre ve grup listelerini kılavuzdakilerle değiştirin."
+    },
+    "https.missing": {
+      "title": "Site yalnızca şifresiz çalışıyor",
+      "description": "80 numaralı port yanıt veriyor, 443 vermiyor. Ziyaretçilerin gönderdiği her şey yolda okunabilir ve değiştirilebilir; tarayıcılar \"Güvenli değil\" uyarısı gösterir.",
+      "remediation": "Ücretsiz bir sertifikayla HTTPS kurun ve 80 numaralı portu oraya yönlendirin."
+    },
+    "https.no-redirect": {
+      "title": "HTTP, HTTPS'ye yönlendirilmiyor",
+      "description": "Adresi elle yazan ya da eski bir bağlantıya tıklayan ziyaretçi şifresiz bir sayfada kalır.",
+      "remediation": "80 numaralı porttaki her isteği aynı adresin https:// haline kalıcı olarak yönlendirin (301 veya 308)."
+    },
+    "https.insecure-hop": {
+      "title": "Bir yönlendirme HTTPS'den geri HTTP'ye gidiyor",
+      "description": "Ziyaretçi şifreli bir sayfada başlıyor ve yanıtın değiştirilebileceği şifresiz bir sayfadan geçiriliyor.",
+      "remediation": "Her yönlendirmenin https:// adresine gitmesini sağlayın. Çoğu zaman uygulama, TLS'i önündeki vekil sunucunun sonlandırdığını bilmeden bağlantı üretir: X-Forwarded-Proto başlığını iletin."
+    },
+    "https.redirect-other-host": {
+      "title": "Yönlendirme, sunucunun kendi HSTS başlığını atlıyor",
+      "description": "HTTP doğrudan başka bir sunucu adına gidiyor. Bu yüzden tarayıcılar bu sunucunun gönderdiği HSTS başlığını hiç görmüyor ve adı korumasız kalıyor.",
+      "remediation": "Önce aynı sunucu adının https:// adresine, oradan diğerine yönlendirin."
+    },
+    "https.hsts-missing": {
+      "title": "HSTS başlığı yok",
+      "description": "Strict-Transport-Security olmadan aynı ağdaki bir saldırgan, yönlendirme gerçekleşmeden ziyaretçiyi HTTP'de tutabilir.",
+      "remediation": "Her HTTPS yanıtında Strict-Transport-Security: max-age=63072000 gönderin. Kısa bir süreyle başlayın (max-age=300), her şey çalışınca yükseltin."
+    },
+    "https.hsts-short": {
+      "title": "HSTS süresi kısa",
+      "description": "Ziyaretçi bu süre içinde geri gelmezse koruma biter.",
+      "remediation": "max-age değerini en az yarım yıla, daha iyisi iki yıla (63072000) çıkarın."
+    },
+    "https.hsts-invalid": {
+      "title": "HSTS başlığı geçersiz, bu yüzden tarayıcılar yok sayıyor",
+      "description": "Başlık var ama RFC 6797 kurallarına uymuyor. Tarayıcı, başlık hiç yokmuş gibi davranır.",
+      "remediation": "Tam olarak bir başlık gönderin, şu biçimde: Strict-Transport-Security: max-age=63072000; includeSubDomains."
+    },
+    "https.hsts-breaks-subdomain": {
+      "title": "Üst alan adının HSTS ayarı ziyaretçileri dışarıda bırakıyor",
+      "description": "Üst alan adı includeSubDomains gönderiyor; bu yüzden tarayıcılar bu sunucuya da yalnızca HTTPS ile bağlanıyor. Burada çalışan bir HTTPS yok ve ziyaretçilere devam etme seçeneği sunulmuyor.",
+      "remediation": "Bu sunucuda HTTPS kurun. includeSubDomains'i geri almak, ancak ziyaretçiler üst alan adını yeniden açtıktan sonra işe yarar."
+    },
+    "https.preload-not-eligible": {
+      "title": "HSTS başlığı preload istiyor ama koşulları karşılamıyor",
+      "description": "preload yönergesi yalnızca alan adı tarayıcı listesinin koşullarını karşılıyorsa etkilidir. Koşulları karşılamayı bırakan bir alan adı listeden çıkarılabilir.",
+      "remediation": "Ya koşulları karşılayın (bir yıllık max-age, includeSubDomains, aynı sunucuda yönlendirme) ya da preload sözcüğünü kaldırın. Listeyi yönetenler preload'u artık önermiyor."
+    },
+    "dns.no-caa": {
+      "title": "CAA kaydı yok",
+      "description": "Herkese açık her CA bu alan adı için sertifika düzenleyebilir. CAA kaydı bunu kullandığınız CA'larla sınırlar.",
+      "remediation": "Şuna benzer bir kayıt ekleyin: example.com. CAA 0 issue \"letsencrypt.org\". CDN'inizinkiler dahil, kullandığınız bütün CA'ları yazın."
+    },
+    "dns.caa-invalid": {
+      "title": "CAA kaydı anlaşılamıyor",
+      "description": "Bozuk bir kayıtla ya da bilinmeyen kritik bir özellikle karşılaşan CA sertifika düzenleyemez; bu yüzden sıradaki yenileme başarısız olabilir.",
+      "remediation": "Kaydı düzeltin. Web siteleri için geçerli özellikler issue, issuewild ve iodef'tir."
+    },
+    "dns.dangling-cname": {
+      "title": "Bir DNS takma adı, artık var olmayan bir adı gösteriyor",
+      "description": "Eksik adı (örneğin terk edilmiş bir bulut kaynağını) kim alırsa, sizin alan adınız altında ne görüneceğini o belirler ve bu ad için sertifika alabilir.",
+      "remediation": "CNAME kaydını silin ya da gösterdiği kaynağı yeniden oluşturun."
+    },
+    "fleet.inconsistent": {
+      "title": "Bu adın adresleri farklı sertifikalar kullanıyor",
+      "description": "Sertifika yenilenirken adın arkasındaki sunuculardan biri atlanmış; bu yüzden bazı ziyaretçiler hata görüyor, diğerleri görmüyor.",
+      "remediation": "Güncel sertifikayı belirtilen adrese kurun ve sunucuyu yeniden yükleyin. Yenileme işi bütün sunucuları güncellesin."
+    },
+    "fleet.address-down": {
+      "title": "Bu adın adreslerinden biri yanıt vermiyor",
+      "description": "DNS, ziyaretçilerin bir kısmını hiçbir şeyin yanıt vermediği bir adrese gönderiyor. Bekleyip zaman aşımına uğruyor ya da hata görüyorlar.",
+      "remediation": "Sunucuyu onarın ya da adresini DNS'ten silin. IPv6 adresiyse güvenlik duvarını ve listen yönergesini kontrol edin."
+    },
+    "fleet.shared-key": {
+      "title": "Birden çok sertifika aynı özel anahtarı paylaşıyor",
+      "description": "Anahtar bir sunucudan sızarsa bu sertifikaların hepsini aynı anda değiştirmek gerekir.",
+      "remediation": "Her sertifika için yeni bir anahtar üretin; ACME istemcileri bunu varsayılan olarak yapar (certbot: --reuse-key seçeneğini kaldırın)."
+    }
+  }
+}

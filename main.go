@@ -425,6 +425,7 @@ func runDiscover(ctx context.Context, args []string) int {
 	if err != nil {
 		return fail("%v", err)
 	}
+	fmt.Fprintf(os.Stderr, "Looking %s up in the public certificate logs…\n", t.Host)
 	res := discover.New(analyze.UserAgent()).Domain(ctx, t.Host, time.Now())
 	for _, s := range res.Sources {
 		line := fmt.Sprintf("%s: %s", s.Name, s.Status)
