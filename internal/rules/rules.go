@@ -111,11 +111,15 @@ func Run(in *Input) []scanner.Finding {
 		}
 	}
 	seen := map[string]bool{}
-	return slices.DeleteFunc(out, func(f scanner.Finding) bool {
+	out = slices.DeleteFunc(out, func(f scanner.Finding) bool {
 		dup := seen[f.Fingerprint]
 		seen[f.Fingerprint] = true
 		return dup
 	})
+	for i := range out {
+		out[i].Subject = shown(out[i].Subject)
+	}
+	return out
 }
 
 // url identifies the host in findings.

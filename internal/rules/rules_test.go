@@ -4,6 +4,7 @@ import (
 	"crypto/x509"
 	"crypto/x509/pkix"
 	"encoding/hex"
+	"maps"
 	"net/netip"
 	"slices"
 	"strings"
@@ -12,6 +13,7 @@ import (
 
 	"github.com/Aycan214/padlockgo/internal/data"
 	"github.com/Aycan214/padlockgo/internal/facts"
+	"github.com/Aycan214/padlockgo/internal/i18n"
 	"github.com/Aycan214/padlockgo/internal/scanner"
 	"github.com/Aycan214/padlockgo/internal/testpki"
 	"github.com/Aycan214/padlockgo/internal/tlswire"
@@ -944,6 +946,33 @@ func TestFingerprintSurvivesRenewal(t *testing.T) {
 	}
 	if fp(1) != fp(5) {
 		t.Error("another certificate changed the fingerprint")
+	}
+}
+
+// A report in another language is about the same findings: a baseline written in
+// one must hold in the other.
+func TestFingerprintInAnotherLanguage(t *testing.T) {
+	defer func() { _ = i18n.SetLang("en") }()
+	of := func(lang string) (subjects []string, ids map[string]bool) {
+		if err := i18n.SetLang(lang); err != nil {
+			t.Fatal(err)
+		}
+		w := healthy()
+		w.send(p256CA.Leaf([]string{host}, testpki.Until(p256Date.Add(testpki.Day), 90)), p256CA)
+		w.h.Chains = append(w.h.Chains, w.h.Chains[0], healthy().h.Chains[0])
+		ids = map[string]bool{}
+		for _, f := range Run(w.Input) {
+			subjects, ids[f.Fingerprint] = append(subjects, f.Subject), true
+		}
+		return subjects, ids
+	}
+	names, en := of("en")
+	isimler, tr := of("tr")
+	if len(en) == 0 || !maps.Equal(en, tr) {
+		t.Errorf("English %v, Turkish %v", en, tr)
+	}
+	if n, i := strings.Join(names, ", "), strings.Join(isimler, ", "); !strings.Contains(n, " certificate") || !strings.Contains(i, " sertifikası") || strings.Contains(i, "certificate") {
+		t.Errorf("English %q, Turkish %q", n, i)
 	}
 }
 

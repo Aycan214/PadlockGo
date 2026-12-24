@@ -8,7 +8,9 @@ import (
 	"crypto/x509"
 	"fmt"
 	"net/netip"
+	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -43,7 +45,8 @@ func kind(c *x509.Certificate) string {
 }
 
 // subject tells the certificates of one server apart. A server with one
-// certificate needs no subject.
+// certificate needs no subject. It is English whatever the language of the
+// report, because it is a part of the finding's identity; shown translates it.
 func (e *eval) subject(i int) string {
 	if len(e.h.Chains) < 2 || e.h.Chains[i].Leaf() == nil {
 		return ""
@@ -56,9 +59,25 @@ func (e *eval) subject(i int) string {
 		}
 	}
 	if same > 0 {
-		return i18n.Tf("%s certificate %d", k, same+1)
+		return fmt.Sprintf("%s certificate %d", k, same+1)
 	}
-	return i18n.Tf("%s certificate", k)
+	return k + " certificate"
+}
+
+var ofSubject = regexp.MustCompile(`(\S+) certificate(?: (\d+))?$`)
+
+// shown is a subject in the language of the report.
+func shown(subject string) string {
+	m := ofSubject.FindStringSubmatch(subject)
+	if m == nil {
+		return subject
+	}
+	before := strings.TrimSuffix(subject, m[0])
+	if m[2] == "" {
+		return before + i18n.Tf("%s certificate", m[1])
+	}
+	n, _ := strconv.Atoi(m[2])
+	return before + i18n.Tf("%s certificate %d", m[1], n)
 }
 
 // local reports whether this is a developer's own server.

@@ -13,6 +13,8 @@ First version. The tool was called certgate while it was being written.
   not true of every address names the ones it is about. This costs two more connections for
   each further address, and up to ten for one with old settings; names with one address are
   checked as before.
+- A baseline written in one language holds in the other: a finding about one of several
+  certificates of a server had another identity in a Turkish report.
 - An intermediate certificate that has expired is reported next to an expired server
   certificate too: renewing only the latter would leave the chain broken.
 - A cipher that is broken and has no forward secrecy either is reported for both, the
